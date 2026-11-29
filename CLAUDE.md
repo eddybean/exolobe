@@ -74,12 +74,14 @@ npx vitest run -t "テスト名の一部"
   API を公開しなくなり typescript-eslint が動かないため、ESLint ではなく oxlint を使う。
   `react/set-state-in-effect` と一部の `jsx-a11y` は既知の未対応として警告に留めてある
   （エラーではないので lint は通る）。CI は typecheck / lint / fmt:check / test / build を回す。
-- 整形は **oxfmt**（`.oxfmtrc.json`）。Vite+（`vp fmt` の中身も oxfmt）は `vite` を Vite 8 系の
-  `@voidzero-dev/vite-plus-core` に差し替える前提で、electron-vite 5 の peerDependencies
-  （`vite ^5 || ^6 || ^7`）と合わないため入れていない。electron-vite が Vite 8 に対応したら見直す。
+- 整形は **oxfmt**（`.oxfmtrc.json`）。Vite+（`vp fmt` の中身も oxfmt）はまだ入れていない。electron-vite 6 /
+  Vite 8 に上げて前提は揃ったので、入れるかは eddybean/exolobe#160 で決める。
   一括整形のコミットは `.git-blame-ignore-revs` に載せてある（`git config blame.ignoreRevsFile .git-blame-ignore-revs`）。
+- ビルドは **electron-vite 6 / Vite 8（Rolldown）**。入力は `build.rolldownOptions` に書き（`rollupOptions` は非推奨の別名）、
+  依存の外部化は electron-vite の既定（`build.externalizeDeps`）に任せる（`externalizeDepsPlugin` は非推奨）。
+  Rolldown は出力のコメントを残すので、`out/main` は Vite 7 のときより大きく見えるが、中身の形は同じ。
 - **依存の install スクリプトは走らせない**。npm 11.20 以降は `package.json` の `allowScripts` に許可したものだけを
-  走らせるので、今は全部を `false` にしてある（`esbuild` / `node-llama-cpp` / `fsevents` / `electron-winstaller`。
+  走らせるので、今は全部を `false` にしてある（`node-llama-cpp` / `fsevents` / `electron-winstaller`。
   どれもビルド済みバイナリが optionalDependencies で入るか、使っていない Squirrel 用で、止めても動く）。
   古い npm は `allowScripts` を無視して全部走らせるため、`devEngines` で npm 11.20 未満を止めている。
   ルートの `postinstall`（`install-electron` とパッチ）は自分のスクリプトなので走る。依存を足して
