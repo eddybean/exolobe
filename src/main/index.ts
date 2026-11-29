@@ -48,7 +48,9 @@ const createWindow = (): BrowserWindow => {
     ...(process.platform === 'darwin' ? {} : { icon: appIcon }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      // preload は electron 以外を require しない（ビルドで 1 本にまとまる）ので sandbox で動く。
+      // renderer が乗っ取られても、preload の側から Node の API に届かない。
+      sandbox: true,
       contextIsolation: true,
       additionalArguments: [localeArg(appLocale())]
     }

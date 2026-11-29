@@ -3,9 +3,13 @@
 const { execFileSync } = require('node:child_process')
 const { existsSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
+const { ELECTRON_FUSES } = require('./fuses.cjs')
 
 /**
- * Apple Developer 証明書が無いときに ad-hoc 署名を行う electron-builder フック。
+ * Fuses を掛け、Apple Developer 証明書が無いときに ad-hoc 署名を行う electron-builder フック。
+ *
+ * Fuses は実行ファイルを書き換えるので、どの署名よりも先に掛ける（fuses.cjs）。ここで掛ければ、
+ * ad-hoc 署名（下）も、証明書があるときの electron-builder の署名（afterPack の後）も後に来る。
  *
  * このアプリは Core Audio Process Tap を使うが、その権限（NSAudioCaptureUsageDescription）
  * は署名済みバイナリでしか有効にならない。まったく署名しないと、配布物を起動しても
@@ -16,6 +20,11 @@ const { join } = require('node:path')
  * 任せ、このフックは何もしない。
  */
 exports.default = async function afterPack(context) {
+  // generateFuseConfig は electron-builder が yml の electronFuses を @electron/fuses の形に直す処理で、
+  // 同梱の @electron/fuses の版に合わせてくれる。addElectronFuses は afterPack から呼ぶ前提で公開されている。
+  await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(ELECTRON_FUSES))
+  console.log('[after-pack] Fuses を書き換えました。')
+
   if (context.electronPlatformName !== 'darwin') return
 
   if (process.env.CSC_LINK || process.env.CSC_NAME) {
