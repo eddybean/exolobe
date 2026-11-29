@@ -22,7 +22,14 @@ export class AudioTeeSource implements SystemAudioSource {
   private dataListener: (pcm: Buffer) => void = () => {}
   private errorListener: (error: Error) => void = () => {}
 
-  constructor(private readonly binaryPath?: string) {}
+  /**
+   * excludeProcesses は開発中に仮想マイクへ音を流すプロセスを除くためのもの。タップは出力先の
+   * デバイスを問わずプロセスの音を拾うので、除かないと仮想マイクの音がシステム音声にも入る。
+   */
+  constructor(
+    private readonly binaryPath?: string,
+    private readonly excludeProcesses: readonly number[] = []
+  ) {}
 
   onData(listener: (pcm: Buffer) => void): void {
     this.dataListener = listener
@@ -40,7 +47,8 @@ export class AudioTeeSource implements SystemAudioSource {
     // sampleRate を指定すると audiotee は 16bit モノラルへ変換して流す。
     const tee = new AudioTee({
       sampleRate: params.sampleRate,
-      ...(this.binaryPath === undefined ? {} : { binaryPath: this.binaryPath })
+      ...(this.binaryPath === undefined ? {} : { binaryPath: this.binaryPath }),
+      ...(this.excludeProcesses.length === 0 ? {} : { excludeProcesses: [...this.excludeProcesses] })
     })
 
     tee.on('data', (chunk) => {

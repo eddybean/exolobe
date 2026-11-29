@@ -45,6 +45,7 @@ import type { ImportFormats } from '@domain/AudioImport'
 import { resolveAudioConvBinary } from '@infrastructure/audio/resolveAudioConvBinary'
 import { audioConvertersFor } from './audioConverters'
 import { AudioTeeSource } from '@infrastructure/audio/AudioTeeSource'
+import { excludedSystemAudioProcessIds } from './devAudioExclusions'
 import { SysCaptureSource } from '@infrastructure/audio/SysCaptureSource'
 import { resolveSysCaptureBinary } from '@infrastructure/audio/resolveSysCaptureBinary'
 import { resolveAudioTeeBinary } from '@infrastructure/audio/resolveAudioTeeBinary'
@@ -183,7 +184,13 @@ export const createContainer = (): Container => {
           resolveSysCaptureBinary({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
           excludeOwnAudio ? process.pid : undefined
         )
-      : new AudioTeeSource(resolveAudioTeeBinary({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }))
+      : new AudioTeeSource(
+          resolveAudioTeeBinary({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
+          excludedSystemAudioProcessIds({
+            packaged: app.isPackaged,
+            value: process.env.OMR_SYSTEM_AUDIO_EXCLUDE_PIDS
+          })
+        )
   const recorder = new DualTrackRecorder(createSystemAudioSource({ excludeOwnAudio: true }))
   // 取り込みの変換。録音の保存（エンコード）はパイプラインのワーカーが同じ関数で選ぶ。
   const converters = audioConvertersFor(
