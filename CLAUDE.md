@@ -56,7 +56,9 @@ npx vitest run -t "テスト名の一部"
   確かめるときは `npm run build:whisper` のビルドを設定でパス指定する（ADR-007 / ADR-026）。
 - リリースは Actions の **Bump version**（手動実行）が版上げの PR を作り、マージで `tag-release.yml` が
   タグを打って `release.yml` を起動する（手元からの `v*` タグの push でも動く）。GITHUB_TOKEN の push は
-  他のワークフローを起動しないため、Release は `gh workflow run` で明示的に起動している。版上げは版しか変えないので
+  他のワークフローを起動しないため、版上げの PR の作成とタグの push は GitHub App のトークン
+  （変数 `RELEASE_APP_CLIENT_ID` / Secret `RELEASE_APP_PRIVATE_KEY`）で行い、PR の CI とタグの push による Release を
+  普通に起動させる。版上げは版しか変えないので
   CI を回さない（PR でもマージ後の main でも、`ci.yml` の `changes` が `scripts/version-bump.mjs` で見分けて飛ばす）。
   node_modules のキャッシュのキーも、版を除いた lockfile から作る。
   whisper-cli と node_modules のキャッシュは **main の CI が作り、Release は読むだけ**（タグの実行が

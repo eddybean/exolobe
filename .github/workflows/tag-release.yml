@@ -2,23 +2,38 @@ name: Tag release
 
 # bump-version.yml が作った版上げの PR がマージされたら、そのコミットにタグを打ち、
 # Release を起動する。
+#
+# タグの push は GitHub App（bump-version.yml と同じ）のトークンで行い、release.yml の push トリガー
+# （tags: v*）で Release を起動する。GITHUB_TOKEN で push したタグは他のワークフローを起動しないため。
+# 手元からタグを push して出すときと、Release が同じ経路で動く。
 on:
   push:
     branches: [main]
     paths: [package.json]
 
+# 書き込み（タグの push）は App のトークンで行うので、GITHUB_TOKEN は読むだけでよい。
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  pull-requests: read
 
 jobs:
   tag:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: GitHub App のトークンを取得
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      - name: タグを打って Release を起動
+      # checkout に App のトークンを渡し、タグの push をそのトークンで行う。
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: タグを打つ
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -41,8 +56,4 @@ jobs:
 
           git tag "$TAG" "$GITHUB_SHA"
           git push origin "$TAG"
-
-          # GITHUB_TOKEN で push したタグは release.yml の push トリガーを起動しないので、
-          # workflow_dispatch で明示的に起動する（タグを ref にするのでタグのコミットを取り出す）。
-          gh workflow run release.yml --ref "$TAG" -f tag="$TAG"
-          echo "Release を起動しました: $TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "タグ $TAG を打ちました。push のトリガーで Release が動きます。" >> "$GITHUB_STEP_SUMMARY"

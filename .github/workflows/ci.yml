@@ -37,7 +37,6 @@ jobs:
   # 版上げ（bump-version.yml の PR）は package.json と package-lock.json の版しか変えず、中身は main と同じ。
   # PR でもマージ後の main でも、macOS と Windows のランナーで確かめ直さない（Release のビルドも
   # 型チェックとテストを回す）。whisper-cli のキャッシュのキーは版に左右されないので作り直す必要もない。
-  # Actions が作った PR の CI は承認待ち（action_required）で止まるが、承認すればここで飛ぶ。
   changes:
     runs-on: ubuntu-latest
     outputs:

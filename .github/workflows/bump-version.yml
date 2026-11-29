@@ -5,6 +5,10 @@ name: Bump version
 # main は PR 必須のルールセットで守られており、GITHUB_TOKEN はそれを迂回できない。
 # そのため直接 main へ push せず、release/vX.Y.Z ブランチから PR を出す。
 # 実行できるのはリポジトリに Write 以上の権限を持つ人だけ（workflow_dispatch の仕様）。
+#
+# ブランチの push と PR の作成は GitHub App（変数 RELEASE_APP_CLIENT_ID / Secret RELEASE_APP_PRIVATE_KEY）の
+# トークンで行う。GITHUB_TOKEN で作った PR は CI を起動しない（承認待ちで止まる）ため。
+# App にはこのリポジトリへの Contents と Pull requests の Read and write 権限が要る。
 on:
   workflow_dispatch:
     inputs:
@@ -19,9 +23,9 @@ concurrency:
   group: bump-version
   cancel-in-progress: false
 
+# 書き込みは App のトークンで行うので、GITHUB_TOKEN は読むだけでよい。
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   bump:
@@ -30,7 +34,17 @@ jobs:
     if: github.ref == 'refs/heads/main'
 
     steps:
+      - name: GitHub App のトークンを取得
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      # checkout に App のトークンを渡し、以降の git push もそのトークンで行う。
       - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
 
       - uses: actions/setup-node@v4
         with:
@@ -40,10 +54,15 @@ jobs:
         id: bump
         env:
           BUMP: ${{ inputs.bump }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # コミットの作者も App の bot にする（push した者と作者を揃える）。
+          BOT="${APP_SLUG}[bot]"
+          BOT_ID=$(gh api "/users/$BOT" --jq .id)
+          git config user.name "$BOT"
+          git config user.email "$BOT_ID+$BOT@users.noreply.github.com"
 
           # --no-git-tag-version: タグはマージ後の main のコミットに打つ（tag-release.yml）。
           # ここで打つと、PR がマージされなかったときに main に無いコミットを指すタグが残る。
@@ -61,22 +80,15 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
 
-      # 版上げの PR では CI を起動しない。版しか変えておらず、中身は main と同じため。
-      # Actions が作った PR の CI は承認待ち（action_required）になり、承認しても ci.yml の changes が飛ばす。
-      # main のルールセットに必須のチェックを足したら、承認待ちのままではマージできないので見直す。
-
-      # PR の作成はリポジトリ設定「Allow GitHub Actions to create and approve pull requests」が
-      # 必要。無効なら作れないので、作成用のリンクを実行結果に残して手で開けるようにする。
+      # App が作った PR では CI が通常どおり起動し、ci.yml の changes が版だけの変更として
+      # テストとビルドを飛ばす（changes ジョブ自体は成功で終わる）。
       - name: PR を作成
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ steps.bump.outputs.tag }}
           BRANCH: ${{ steps.bump.outputs.branch }}
         run: |
+          set -euo pipefail
           BODY="マージすると tag-release.yml が \`$TAG\` のタグを打ち、Release のビルドを起動します。"
-          if URL=$(gh pr create --base main --head "$BRANCH" --title "${TAG#v}" --body "$BODY"); then
-            echo "PR: $URL" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::PR を作成できませんでした（Actions による PR 作成が無効の可能性）。"
-            echo "PR を手で作成してください: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          URL=$(gh pr create --base main --head "$BRANCH" --title "${TAG#v}" --body "$BODY")
+          echo "PR: $URL" >> "$GITHUB_STEP_SUMMARY"
