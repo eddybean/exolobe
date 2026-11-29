@@ -1,7 +1,12 @@
 # Exolobe
 
+[![Release](https://img.shields.io/github/v/release/eddybean/exolobe?sort=semver&display_name=tag)](https://github.com/eddybean/exolobe/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/eddybean/exolobe/total)](https://github.com/eddybean/exolobe/releases)
+[![Homebrew](https://img.shields.io/badge/homebrew-eddybean%2Ftap%2Fexolobe-FBB040?logo=homebrew&logoColor=white)](https://github.com/eddybean/homebrew-tap)
+[![Platform](https://img.shields.io/badge/platform-macOS%2014.2%2B%20%7C%20Windows%2010%2B-lightgrey)](#動作要件)
+[![License](https://img.shields.io/badge/license-PolyForm%20Internal%20Use%20%2B%20addendum-blue)](LICENSE)
 [![CI](https://github.com/eddybean/exolobe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eddybean/exolobe/actions/workflows/ci.yml)
-[![Release](https://github.com/eddybean/exolobe/actions/workflows/release.yml/badge.svg)](https://github.com/eddybean/exolobe/actions/workflows/release.yml)
+[![Release build](https://github.com/eddybean/exolobe/actions/workflows/release.yml/badge.svg)](https://github.com/eddybean/exolobe/actions/workflows/release.yml)
 
 Google Meet / Zoom などの Web 会議を Mac で録音し、**文字起こし・話者識別・要約までを
 ローカルだけで**行うデスクトップアプリ。音声もテキストも外部には送信しません。
