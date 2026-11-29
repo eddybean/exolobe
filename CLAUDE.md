@@ -337,6 +337,21 @@ agent-browser screenshot /tmp/ui.png   # 画像を実際に見て確かめる
 - **ネイティブダイアログ（`dialog.showMessageBox`）は操作できない。** 削除の確認などは
   ここまでで、押した先は手動で確かめる。
 - **マイク・システム音声の許可は自動化できない。** 録音を伴う確認は手動。
+- **（macOS のみ）仮想マイクで録音を確かめる。** 許可を一度取った後の
+  マイク入力は、仮想デバイス BlackHole（`brew install --cask blackhole-2ch`、入れた後に
+  `sudo killall coreaudiod` か再起動）で流し込める。マイクが繋がっていない機体では BlackHole が既定の入力になる。
+  **流すのは `npm run fake-mic` の常駐プロセスから**にし、出す PID を `OMR_SYSTEM_AUDIO_EXCLUDE_PIDS` で
+  起動時に渡す（開発版だけ効く）。プロセスタップは出力先を問わずプロセスの音を拾うので、`say -a "BlackHole 2ch"` で
+  流すと「自分」の声が「相手」にも重複して起こされる。指示は FIFO（既定 `$TMPDIR/omr-fake-mic`）に
+  `say <文>` / `play <音声ファイル>` を 1 行ずつ書く。「相手」は普通に `say` で既定の出力へ流す。
+  60 秒未満の録音はパイプラインが `tooShortRecording` で止めるので、それより長く録る。
+  Windows には用意していない（`fake-mic` は Swift 製で、`OMR_SYSTEM_AUDIO_EXCLUDE_PIDS` も macOS の audiotee にだけ効く）。
+
+  ```bash
+  npm run fake-mic > /tmp/fake-mic.log &   # 1 行目に「pid <PID>」
+  OMR_SYSTEM_AUDIO_EXCLUDE_PIDS=<PID> ./node_modules/.bin/electron out/main/index.js ...
+  echo "say こちらは自分側です。" > "$TMPDIR/omr-fake-mic"
+  ```
 - **英語の画面は `OMR_LOCALE=en` を付けて起動して確かめる**（OS の言語設定は変えない）。英語は日本語より
   文言が長く、`white-space: nowrap` や固定幅の要素がはみ出しやすい。文言を足したら両方の言語で見る。
 - **`agent-browser set viewport` で幅をエミュレートしない。** 撮れる画は実際のウィンドウ

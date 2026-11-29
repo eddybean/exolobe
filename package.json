@@ -35,7 +35,8 @@
     "build:syscapture": "node scripts/build-rust-helper.mjs syscapture",
     "build:audioconv": "node scripts/build-rust-helper.mjs audioconv",
     "package": "npm run build && npm run build:whisper && npm run build:micwatch && npm run build:calendarevents && npm run build:applelm && npm run build:livetranscribe && electron-builder --config electron-builder.yml",
-    "package:win": "npm run build && npm run build:whisper && npm run build:syscapture && npm run build:audioconv && npm run build:micwatch && electron-builder --win --config electron-builder.yml"
+    "package:win": "npm run build && npm run build:whisper && npm run build:syscapture && npm run build:audioconv && npm run build:micwatch && electron-builder --win --config electron-builder.yml",
+    "fake-mic": "sh scripts/fake-mic.sh"
   },
   "dependencies": {
     "audiotee": "^0.0.7",
