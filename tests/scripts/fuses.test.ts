@@ -25,4 +25,8 @@ describe('ELECTRON_FUSES', () => {
     expect(ELECTRON_FUSES['onlyLoadAppFromAsar']).toBe(true)
     expect(ELECTRON_FUSES['enableEmbeddedAsarIntegrityValidation']).toBe(true)
   })
+
+  it('ad-hoc 署名の間は Cookie を暗号化しない（版を上げるたびに Keychain のパスワードを求められる）', () => {
+    expect(ELECTRON_FUSES['enableCookieEncryption']).toBe(false)
+  })
 })

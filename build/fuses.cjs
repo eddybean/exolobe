@@ -23,9 +23,13 @@ exports.ELECTRON_FUSES = {
   // asarUnpack で外に出したネイティブモジュールは検査の対象外。
   onlyLoadAppFromAsar: true,
   enableEmbeddedAsarIntegrityValidation: true,
-  // Cookie は使っていないが、Chromium の保存物を平文で残さない。一度有効にすると戻せない
-  // （戻すと既存の Cookie が読めなくなる）が、失って困るものが無い。
-  enableCookieEncryption: true
+  // Cookie は暗号化しない（既定のまま。明示しておくのは、有効にしたくなったときにここで止まるため）。
+  // 有効にすると鍵が Keychain の「exolobe Safe Storage」に入り、その読み出しの許可は ad-hoc 署名の
+  // ハッシュに結び付く。版を上げるたびに別のアプリとみなされ、起動中にログインキーチェーンの
+  // パスワードを求められる（macOS で 0.4.1 → 0.4.2 を作って確かめた。応答するまでアプリが止まる）。
+  // 今は通信を main の Node の fetch で行い Chromium の Cookie を保存しないので、守るものも無い。
+  // 正式な署名（Developer ID）に移れば許可がチームの署名に結び付くので、そのときに見直す。
+  enableCookieEncryption: false
   // grantFileProtocolExtraPrivileges は既定（有効）のまま。画面を loadFile（file://）で読み、
   // 録音の再生も file: を使っているので、切るなら先にカスタムプロトコルへ移す必要がある。
 }
