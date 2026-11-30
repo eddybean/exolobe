@@ -7,13 +7,14 @@ import {
   type Bookmark,
   type NoteLine
 } from '@domain/MeetingNotes'
+import type { AppleIntelligenceAvailability } from '@domain/AppleIntelligence'
 import type { LiveAssistSettings } from '@domain/Settings'
 import type { RecordingDetailDto } from '@shared/ipc'
 import { EditableTitle } from '../components/EditableTitle'
 import { FlagIcon } from '../components/FlagIcon'
 import { LiveAssistPanel } from '../components/LiveAssistPanel'
 import type { LiveAssist } from '../hooks/useLiveAssist'
-import { appendNoteLines } from '../library/liveAssist'
+import { appendNoteLines, assistLayout, showsAssistPanel } from '../library/liveAssist'
 import type { Transport } from '../hooks/useTransport'
 import { bookmarkShortcutLabel, isBookmarkKey } from '../keyboard'
 import { litSegments } from '../library/liveNotes'
@@ -26,7 +27,8 @@ const NOTE_SAVE_DELAY_MS = 600
 const METER_SEGMENTS = 12
 
 /**
- * 録音中の詳細画面（ADR-042）。左に録音の状態と印、右に会議中のメモを置く。
+ * 録音中の詳細画面（ADR-042）。左に録音の状態、右に印と会議中のメモを置く。
+ * 印のボタンはメモの上に置く — 左にアシストが積まれても、スクロールせずに押せるように（issue #166）。
  *
  * メモは行ごとに書き始めの経過時間を覚え、note.md に `[hh:mm:ss]` で埋めて保存する。
  * 入力欄には時刻を出さない — 打っている最中に行頭が書き換わると書きにくい。
@@ -54,6 +56,23 @@ export const RecordingLiveView = ({
   const [bookmarks, setBookmarks] = useState<readonly Bookmark[]>(detail.bookmarks)
   const [noteSaved, setNoteSaved] = useState(true)
   const [error, setError] = useState<string>()
+  const [apple, setApple] = useState<AppleIntelligenceAvailability>()
+
+  // 見出しと要約・ToDo のボタンは Apple Intelligence が使えるときだけ出す。可否で枠の大きさが変わり、
+  // 枠が出るかで状態カードと列の幅も変わるので、判断はこの画面で持つ。
+  useEffect(() => {
+    if (!assistSettings?.enabled) return
+    let alive = true
+    window.recorder
+      .getLiveAssistAvailability()
+      .then((availability) => {
+        if (alive) setApple(availability.appleIntelligence)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [assistSettings?.enabled])
 
   /** 打鍵・押下の瞬間の経過時間。200ms おきの表示用の値より細かく取る。 */
   const elapsedNow = useCallback(
@@ -141,6 +160,15 @@ export const RecordingLiveView = ({
   )
 
   const t = liveText()
+  const layout = assistSettings && assistLayout(assistSettings, apple)
+  const assisting = layout !== undefined && showsAssistPanel(layout, assist.status)
+  // アシストの表示中はメーターを隠して字幕に高さを回す。取れていないトラックだけは録音の事故なので文字で残す。
+  const missingTracks = [
+    ...(transport.levels.system === undefined
+      ? [t.meter.unavailableTrack(t.meter.remoteLabel, t.meter.remoteSource)]
+      : []),
+    ...(transport.levels.mic === undefined ? [t.meter.unavailableTrack(t.meter.selfLabel, t.meter.selfSource)] : [])
+  ]
   const startedAt = new Date(detail.recording.startedAt).toLocaleTimeString(intlLocale(), {
     // 英語は 12 時間制の慣習どおり時を 0 で埋めない（format.ts の formatDateTime と揃える）。
     hour: locale() === 'ja' ? '2-digit' : 'numeric',
@@ -155,58 +183,50 @@ export const RecordingLiveView = ({
         </p>
       )}
 
-      <div className="live__body">
+      <div className={assisting ? 'live__body live__body--assist' : 'live__body'}>
         <div className="live__side">
-          <section className="live__card" aria-label={t.status.ariaLabel}>
+          <section
+            className={assisting ? 'live__card live__card--compact' : 'live__card'}
+            aria-label={t.status.ariaLabel}
+          >
             <p className="live__status">
               <span className="live__dot" aria-hidden="true" />
               <span className="live__status-label">{t.status.label}</span>
               <span className="live__started">{t.status.startedAt(startedAt)}</span>
             </p>
-            <EditableTitle value={detail.recording.title} onCommit={renameTitle} />
-            <p className="live__clock" aria-label={t.status.elapsedAriaLabel}>
-              {formatNoteStamp(transport.elapsedMs)}
-            </p>
-            <Meter
-              label={t.meter.remoteLabel}
-              source={t.meter.remoteSource}
-              tone="remote"
-              level={transport.levels.system}
-            />
-            <Meter label={t.meter.selfLabel} source={t.meter.selfSource} tone="self" level={transport.levels.mic} />
+            <div className="live__title-row">
+              <EditableTitle value={detail.recording.title} onCommit={renameTitle} />
+              <p className="live__clock" aria-label={t.status.elapsedAriaLabel}>
+                {formatNoteStamp(transport.elapsedMs)}
+              </p>
+            </div>
+            {assisting ? (
+              missingTracks.map((message) => (
+                <p key={message} className="live__meter-off" role="status">
+                  {message}
+                </p>
+              ))
+            ) : (
+              <>
+                <Meter
+                  label={t.meter.remoteLabel}
+                  source={t.meter.remoteSource}
+                  tone="remote"
+                  level={transport.levels.system}
+                />
+                <Meter label={t.meter.selfLabel} source={t.meter.selfSource} tone="self" level={transport.levels.mic} />
+              </>
+            )}
           </section>
 
-          {assistSettings && (
+          {assisting && (
             <LiveAssistPanel
               assist={assist}
-              settings={assistSettings}
+              layout={layout}
               onAddToNotes={(texts) => setLines((current) => appendNoteLines(current, texts, elapsedNow()))}
               onOpenRecording={onOpenRecording}
             />
           )}
-
-          <section className="live__card" aria-label={t.bookmark.sectionAriaLabel}>
-            <div className="live__mark-row">
-              <button type="button" className="live__mark" onClick={addBookmark}>
-                <FlagIcon />
-                {t.bookmark.button}
-              </button>
-              <kbd className="live__kbd">{bookmarkShortcutLabel(platform())}</kbd>
-            </div>
-            <p className="live__hint">{t.bookmark.hint}</p>
-            {bookmarks.length > 0 && (
-              <ol className="live__marks">
-                {[...bookmarks]
-                  .sort((a, b) => b.atMs - a.atMs)
-                  .map((bookmark, index) => (
-                    <li key={`${bookmark.atMs}-${index}`}>
-                      <span className="live__mark-time">{formatNoteStamp(bookmark.atMs)}</span>
-                      <span>{t.bookmark.text}</span>
-                    </li>
-                  ))}
-              </ol>
-            )}
-          </section>
         </div>
 
         <section className="panel live__notes" aria-label={t.notes.sectionAriaLabel}>
@@ -216,6 +236,24 @@ export const RecordingLiveView = ({
               <span className="panel__hint">{t.notes.hint}</span>
             </div>
             <span className="panel__hint">{noteSaved ? t.notes.saved : t.notes.saving}</span>
+          </div>
+          <div className="live__mark-row" role="group" aria-label={t.bookmark.sectionAriaLabel}>
+            <button type="button" className="live__mark" onClick={addBookmark} title={t.bookmark.hint}>
+              <FlagIcon />
+              {t.bookmark.button}
+            </button>
+            <kbd className="live__kbd">{bookmarkShortcutLabel(platform())}</kbd>
+            {bookmarks.length > 0 && (
+              <ol className="live__marks">
+                {[...bookmarks]
+                  .sort((a, b) => b.atMs - a.atMs)
+                  .map((bookmark, index) => (
+                    <li key={`${bookmark.atMs}-${index}`}>
+                      <span className="live__mark-time">{formatNoteStamp(bookmark.atMs)}</span>
+                    </li>
+                  ))}
+              </ol>
+            )}
           </div>
           <textarea
             className="note"

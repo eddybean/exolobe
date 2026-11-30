@@ -61,13 +61,14 @@ const ja = {
     selfLabel: '自分',
     selfSource: 'マイク',
     unavailable: '取得できていません',
+    /** メーターを隠している間（アシストの表示中）に、取れていないトラックだけを知らせる。 */
+    unavailableTrack: (label: string, source: string) => `${label}（${source}）を取得できていません`,
     ariaLabel: (label: string) => `${label}の入力レベル`
   },
   bookmark: {
     sectionAriaLabel: '印',
     button: '今の発言に印をつける',
-    hint: '印は録音後の文字起こしに残り、要約で優先されます',
-    text: '印'
+    hint: '印は録音後の文字起こしに残り、要約で優先されます'
   },
   notes: {
     sectionAriaLabel: '会議中のメモ',
@@ -143,13 +144,13 @@ const en: typeof ja = {
     selfLabel: 'You',
     selfSource: 'Microphone',
     unavailable: 'Not available',
+    unavailableTrack: (label: string, source: string) => `${source} (${label}) not available`,
     ariaLabel: (label: string) => `${label} input level`
   },
   bookmark: {
     sectionAriaLabel: 'Bookmarks',
     button: 'Bookmark This Moment',
-    hint: 'Bookmarks stay in the transcript after recording and are prioritized in the summary.',
-    text: 'Bookmark'
+    hint: 'Bookmarks stay in the transcript after recording and are prioritized in the summary.'
   },
   notes: {
     sectionAriaLabel: 'Notes during the meeting',
