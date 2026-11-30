@@ -445,7 +445,7 @@ export interface RendererApi {
    * デスクトップ音声の入力レベル（0〜1）。録音中に UI が定期的に取りに来る。
    * マイクと違い main 側でしか観測できないため、ここだけ pull で渡す。
    */
-  getSystemAudioLevel(): Promise<number>
+  getSystemAudioLevel: () => Promise<number>
   /** 無音の知らせに対して「録音を続ける」を選んだ。見張りを数え直させる。 */
   dismissSilenceAlert(): Promise<void>
   /** 録音を促す知らせに対して「今はしない」を選んだ。マイクが空くまで黙らせる。 */

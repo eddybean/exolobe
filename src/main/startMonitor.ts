@@ -14,9 +14,10 @@ import {
  *
  * 予定の問い合わせは子プロセスを起こす非同期の処理なので、tick の中では待たない。
  * refresh は問い合わせを促すだけで、結果は次の tick 以降の current に現れる。
+ * refresh は reject しない（引けなければ会議なしとして扱う）ので、投げっぱなしにしてよい。
  */
 export interface MeetingSource {
-  refresh(atMs: number): void
+  refresh(atMs: number): Promise<void>
   current(atMs: number): CalendarEvent | undefined
 }
 
@@ -67,7 +68,7 @@ export const createStartMonitor = (params: {
       if (!current) return
 
       // 予定を引くのはマイクが使われている間だけ。空いている間に子プロセスを起こし続けない。
-      if (current.calendarEnabled && inUse) params.meetings.refresh(atMs)
+      if (current.calendarEnabled && inUse) void params.meetings.refresh(atMs)
       const meeting = current.calendarEnabled ? params.meetings.current(atMs) : undefined
 
       // 新しい会議が現れたら、会議前のマイク使用で黙っていても判定し直す。

@@ -1,8 +1,9 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // TypeScript 7 は従来の JS コンパイラ API を公開しなくなり、typescript-eslint の
-  // peerDependencies（typescript <6.1.0）から外れた。型情報を必要としない oxlint に
-  // 置き換えている。型に関する検査は tsc の strict 設定が担う。
+  // peerDependencies（typescript <6.1.0）から外れたので oxlint に置き換えている。
+  // 型を見るルールは `oxlint --type-aware`（oxlint-tsgolint、TypeScript 7 ベース）が担う。
+  // tsc の strict 設定では、await の付け忘れや Promise を返す関数の渡し違いは見えない。
   "plugins": ["eslint", "typescript", "oxc", "unicorn", "import", "promise", "react", "jsx-a11y", "vitest"],
   "categories": {
     "correctness": "error"
@@ -21,6 +22,19 @@
     // --- 既存のテストスタイルに合わせる ---
     "vitest/require-to-throw-message": "off",
     "vitest/require-mock-type-parameters": "off",
+
+    // --- 型を見るルール（--type-aware） ---
+    // IPC・ワーカー・子プロセスのやり取りで、待ち忘れは「終わる前に次が走る」不具合になる。
+    // 意図して待たない呼び出しは `void` を付け、reject の行き先を決める。
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    // await の無い async は、同期の throw を reject に変えるため・Promise を返す ports を
+    // 満たすために書いている（引数を検める IPC ハンドラ、テストの Fake）。外すと例外の伝わり方が変わる。
+    "typescript/require-await": "off",
+    // 文字列の spread はコードポイントで分けるために使っている（文字数・トークンの見積り、CER）。
+    // 日本語の文で書記素に分けるほどの違いは出ない。
+    "typescript/no-misused-spread": "off",
 
     // --- 未対応の既知の指摘。潰したいが影響範囲が広いので警告に留める ---
     "react/set-state-in-effect": "warn",

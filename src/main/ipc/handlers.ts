@@ -391,7 +391,7 @@ export const registerIpcHandlers = (
   const startWatch = createStartMonitor({
     onChange: (listener) => container.micUsage.onChange(listener),
     meetings: {
-      refresh: (atMs) => void meetings.refresh(atMs),
+      refresh: (atMs) => meetings.refresh(atMs),
       current: (atMs) => meetings.current(atMs)
     },
     onMeetingStarted: (plan) => {
