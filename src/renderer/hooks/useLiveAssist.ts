@@ -8,7 +8,7 @@ export interface LiveAssist {
   /** 過去の録音のカード。出すのは 1 枚だけで、次の提示で置き換える。 */
   readonly suggestion: LiveSuggestionDto | undefined
   readonly headline: LiveHeadlineDto | undefined
-  dismissSuggestion(): void
+  dismissSuggestion: () => void
 }
 
 const OFF: LiveAssistStatusDto = { state: 'off' }

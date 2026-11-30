@@ -11,8 +11,11 @@ import { FOLDER_MIME, RECORDING_MIME } from './fileDrop'
  * あれば子の列を 1 段ずつ足す。
  */
 
-/** 「すべて」「未分類」は実体の無いフォルダ。選び方はフォルダと同じにしたい。 */
-export type FolderKey = 'all' | 'unfiled' | string
+/**
+ * フォルダの ID か、実体の無いフォルダの 'all'（すべて）/ 'unfiled'（未分類）。
+ * 選び方はフォルダと同じにしたい。ID が任意の文字列なので、型では 2 つを区別できない。
+ */
+export type FolderKey = string
 
 export interface FolderChip {
   readonly key: FolderKey

@@ -12,7 +12,7 @@ import {
 
 export interface Toasts {
   readonly items: readonly TransientToast[]
-  notify(toast: { readonly tone: ToastTone; readonly text: string }): void
+  notify: (toast: { readonly tone: ToastTone; readonly text: string }) => void
   dismiss(id: number): void
   pause(id: number): void
   resume(id: number): void

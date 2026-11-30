@@ -72,6 +72,9 @@ npx vitest run -t "テスト名の一部"
   手元で作るときは `npm run package:win`。
 - `npm run lint` は **oxlint**（`.oxlintrc.json`）。TypeScript 7 が従来の JS コンパイラ
   API を公開しなくなり typescript-eslint が動かないため、ESLint ではなく oxlint を使う。
+  型を見るルール（`no-floating-promises` / `no-misused-promises` / `await-thenable`）は `--type-aware`
+  （`oxlint-tsgolint`）で効かせている。意図して待たない呼び出しには `void` を付ける。`unbound-method` に
+  当たったら、closure を返す型のメンバーは method 記法ではなく `name: () => T` で書く。
   `react/set-state-in-effect` と一部の `jsx-a11y` は既知の未対応として警告に留めてある
   （エラーではないので lint は通る）。CI は typecheck / lint / fmt:check / test / build を回す。
 - 整形は **oxfmt**（`.oxfmtrc.json`）。Vite+（`vp fmt` の中身も oxfmt）はまだ入れていない。electron-vite 6 /

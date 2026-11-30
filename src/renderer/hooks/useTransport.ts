@@ -29,22 +29,22 @@ export interface Transport {
    * 直近 10 秒ほどの入力レベル。波形は state を介さず自前のタイマーで読んで描く
    * （100ms ごとに React を再描画しないため）。
    */
-  levelHistory(): readonly LevelSample[]
+  levelHistory: () => readonly LevelSample[]
   readonly busy: boolean
   /** 録音は続いているが、利用者に知らせるべきこと（マイクが取れなかった等）。 */
   readonly warning: string | undefined
   /** 無音が続いていることの知らせ。応答するまで出し続ける。 */
   readonly silenceAlert: SilenceAlertDto | undefined
   /** 無音の知らせに対して「続ける」を選ぶ。 */
-  keepRecording(): void
+  keepRecording: () => void
   /** 会議が始まっていそうなのに録音していないことの知らせ。応答するまで出し続ける。 */
   readonly startAlert: StartAlertDto | undefined
   /** 録音を促す知らせに対して「今はしない」を選ぶ。 */
-  skipRecording(): void
+  skipRecording: () => void
   /** 会議の予定を見て録音を自動で始めたことの知らせ（ADR-041）。録音中だけ出す。 */
   readonly autoStarted: AutoStartedDto | undefined
   /** 自動で始めた知らせに対して「続ける」を選ぶ。 */
-  keepAutoStarted(): void
+  keepAutoStarted: () => void
   start(title?: string): Promise<void>
   stop(): Promise<void>
   /** 録音を止め、何も残さずに消す（「停止して破棄」）。 */

@@ -33,7 +33,7 @@ export interface LibraryWidth {
   /** 動かし終えた幅を保存する。 */
   commit(): void
   /** 既定の幅に戻して保存する。 */
-  reset(): void
+  reset: () => void
 }
 
 /**

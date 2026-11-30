@@ -11,7 +11,7 @@ const options: StartWatchSettings = {
 }
 
 /** 予定を持たないカレンダー。カレンダー連携の無い従来の振る舞いを確かめるときに使う。 */
-const noMeetings: MeetingSource = { refresh: () => undefined, current: () => undefined }
+const noMeetings: MeetingSource = { refresh: () => Promise.resolve(), current: () => undefined }
 
 /** 与えた時刻の範囲だけ会議の予定がある、と答える代役。 */
 const meetingsDuring = (
@@ -22,7 +22,10 @@ const meetingsDuring = (
   const refreshes: number[] = []
   return {
     refreshes,
-    refresh: (atMs) => void refreshes.push(atMs),
+    refresh: (atMs) => {
+      refreshes.push(atMs)
+      return Promise.resolve()
+    },
     current: (atMs) => (atMs >= fromMs && atMs < toMs ? event : undefined)
   }
 }

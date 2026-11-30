@@ -27,9 +27,9 @@ export const createTransportRequests = (deps: {
   notifyRenderer(): void
   openWindow(): void
   /** renderer が無いときの停止。離すマイクも無いので main だけで済む。 */
-  stopWithoutRenderer(): Promise<unknown>
+  stopWithoutRenderer: () => Promise<unknown>
   /** renderer が無いときの「停止して破棄」（ADR-041）。停止と同じく main だけで済む。 */
-  discardWithoutRenderer(): Promise<unknown>
+  discardWithoutRenderer: () => Promise<unknown>
   isActive(): boolean
   now(): number
 }): TransportRequests => {

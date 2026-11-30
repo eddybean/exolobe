@@ -34,7 +34,7 @@ export interface MicCapture {
   /** 停止して、マイクとオーディオコンテキストを解放する。 */
   stop(): Promise<void>
   /** 直近の入力レベル（0〜1）。レベルメーター表示用。 */
-  level(): number
+  level: () => number
 }
 
 /**
