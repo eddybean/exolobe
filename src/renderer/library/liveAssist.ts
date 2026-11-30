@@ -2,6 +2,7 @@ import type { AppleIntelligenceAvailability } from '@domain/AppleIntelligence'
 import type { LiveCaptionAvailability } from '@domain/LiveCaption'
 import { stampLines, type NoteLine } from '@domain/MeetingNotes'
 import type { LiveAssistSettings } from '@domain/Settings'
+import type { LiveAssistStatusDto } from '@shared/ipc'
 
 /**
  * 録音中のアシスト（ADR-050）の画面の判断。描画は RecordingLiveView / LiveAssistPanel。
@@ -46,6 +47,13 @@ export const assistLayout = (
     actions: settings.enabled && appleReady
   }
 }
+
+/**
+ * アシストの枠を出すか。録音中の画面は、出ている間だけ状態カードを詰め、列を 1:1 に広げる（issue #166）。
+ * 使えない理由（unavailable）も枠の中で知らせるので、止まっている間だけ出さない。
+ */
+export const showsAssistPanel = (layout: AssistLayout, status: LiveAssistStatusDto): boolean =>
+  layout.panel && status.state !== 'off'
 
 export type LiveAssistChoice =
   | { readonly selectable: true }

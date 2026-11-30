@@ -1766,7 +1766,7 @@ div.settings__caution {
 /* ── 録音中の詳細（ADR-042） ───────────────── */
 
 /*
- * 左に録音の状態と印、右に会議中のメモ。メモが主役なので右を伸ばし、左は固定幅にする。
+ * 左に録音の状態、右に印と会議中のメモ。アシストが無ければメモが主役なので右を伸ばし、左は固定幅にする。
  * 最小幅 900px のウィンドウでも右のメモが狭くなりすぎないよう、左は 360px に抑える。
  */
 .live__body {
@@ -1778,6 +1778,15 @@ div.settings__caution {
   min-height: 0;
 }
 
+/*
+ * アシストの表示中は、字幕もメモと同じくらい読むものになる。左を固定幅にするとウィンドウを広げても
+ * 字幕が狭いままなので、両方を 1:1 で伸ばす（issue #166）。左は字幕の 1 行が数文字にならない幅を残す。
+ */
+.live__body--assist {
+  grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr);
+}
+
+/* 縦のスクロールはウィンドウが低いときの逃げ。普段は字幕の枠が縮んで収まる（字幕との二重スクロールにしない）。 */
 .live__side {
   display: flex;
   flex-direction: column;
@@ -1825,6 +1834,39 @@ div.settings__caution {
 
 .live__started {
   color: var(--text-muted);
+}
+
+.live__title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* アシストの表示中はタイトルと経過時間を 1 行に詰め、メーターを出さない。字幕に高さを回すため。 */
+.live__card--compact {
+  padding: 10px 14px;
+  gap: 6px;
+}
+
+.live__card--compact .live__title-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.live__card--compact .live__title-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.live__card--compact .live__clock {
+  font-size: 22px;
+}
+
+.live__card--compact .live__meter-off {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warning);
 }
 
 .live__clock {
@@ -1880,13 +1922,19 @@ div.settings__caution {
   background: var(--tone-1);
 }
 
+/* メモの見出しの下に置く。左にアシストが積まれても、スクロールせずに押せるように。 */
 .live__mark-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 
 .live__mark {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1921,19 +1969,32 @@ div.settings__caution {
   color: var(--text-muted);
 }
 
+/*
+ * 新しい順に横へ並べ、1 行に入る分（直近の印）だけを見せる。押した手応えが分かれば足りる。
+ * 縦に伸ばすとメモの入力欄を押し下げ、横スクロールにするとスクロールバーが行を塞ぐ。
+ * 印そのものは録音後の文字起こしに残る。
+ */
 .live__marks {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* 狭いウィンドウでボタンの横に場所が無ければ、次の行に回す。 */
+  flex: 1 1 120px;
+  min-width: 0;
+  max-height: 22px;
+  overflow: hidden;
   font-size: 12px;
 }
 
 .live__marks li {
-  display: flex;
-  gap: 10px;
+  flex-shrink: 0;
+  line-height: 18px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
 }
 
 .live__mark-time {
@@ -1947,6 +2008,26 @@ div.settings__caution {
   align-items: baseline;
   gap: 10px;
   min-width: 0;
+}
+
+/*
+ * アシストの表示中は右の列が半分になる。見出しと保存の状態は折らず、説明文を省略して 1 行に収める。
+ */
+.live__notes .panel__header {
+  gap: 10px;
+}
+
+.live__notes-heading h3,
+.live__notes .panel__header > .panel__hint {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.live__notes-heading .panel__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .live__notes .note {
@@ -1987,15 +2068,30 @@ div.settings__caution {
   color: color-mix(in srgb, var(--warning) 70%, var(--text));
 }
 
+/*
+ * 字幕を出すときは、左列の残りの高さをこの枠に回す。中身（字幕の下限と注記）より小さくは縮めない —
+ * 縮めると注記が下のカードに重なる。足りなければ左列がスクロールする。
+ */
+.live-assist--captions {
+  flex: 1;
+}
+
 .live-assist__captions-wrap {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex: 1;
 }
 
-/* 高さを固定する。字幕が増えても左列の他の部品（印・ボタン）を押し下げない。 */
+/*
+ * 残りの高さに合わせて伸び縮みさせる。字幕が増えても枠は伸びず、見出しやボタンを押し下げない。
+ * contain: size で字幕の全文を高さの計算から外し、縮められる下限を 160px（ウィンドウが低くても数行は
+ * 読める高さ）にする。外さないと、上の枠の下限が全文の高さになって左列ごと伸びる。
+ */
 .live-assist__captions {
-  height: 168px;
+  flex: 1;
+  min-height: 160px;
+  contain: size;
   overflow-y: auto;
   padding: 8px 10px;
   border: 1px solid var(--border);

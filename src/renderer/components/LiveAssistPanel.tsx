@@ -1,14 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
-import type { AppleIntelligenceAvailability } from '@domain/AppleIntelligence'
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { captionLines } from '@domain/LiveCaption'
 import { formatNoteStamp } from '@domain/MeetingNotes'
-import type { LiveAssistSettings } from '@domain/Settings'
 import type { LiveActionCandidateDto } from '@shared/ipc'
 import { messageOf } from '../errorMessage'
 import { formatDateTime } from '../format'
 import type { LiveAssist } from '../hooks/useLiveAssist'
 import { liveText } from '../i18n/live'
-import { assistLayout, isPinnedToBottom } from '../library/liveAssist'
+import { isPinnedToBottom, type AssistLayout } from '../library/liveAssist'
 
 type Result =
   | { readonly kind: 'summary'; readonly points: readonly string[] }
@@ -18,41 +16,25 @@ type Result =
  * 録音中のアシスト（ADR-050、リサーチプレビュー）。字幕・今の話題・過去の会議のカードは自動で出し、
  * ここまでの要約と ToDo は押したときだけ作る。メモに書くのは「メモに追加」を押したときだけ。
  * 通知も音も出さない — 会議の邪魔にならないことを優先する。
+ * 出すかどうか（showsAssistPanel）は親が決める。出ている間は親が状態カードを詰めて列を広げるため。
  */
 export const LiveAssistPanel = ({
   assist,
-  settings,
+  layout,
   onAddToNotes,
   onOpenRecording
 }: {
   assist: LiveAssist
-  settings: LiveAssistSettings
+  layout: AssistLayout
   onAddToNotes: (texts: readonly string[]) => void
   onOpenRecording: (recordingId: string, startMs: number | undefined) => void
-}): ReactElement | null => {
+}): ReactElement => {
   const t = liveText().assist
-  const [apple, setApple] = useState<AppleIntelligenceAvailability>()
   const [working, setWorking] = useState<Result['kind']>()
   const [result, setResult] = useState<Result>()
   const [added, setAdded] = useState<readonly string[]>([])
   const [error, setError] = useState<string>()
   const [pointsOpen, setPointsOpen] = useState(true)
-
-  useEffect(() => {
-    let alive = true
-    window.recorder
-      .getLiveAssistAvailability()
-      .then((availability) => {
-        if (alive) setApple(availability.appleIntelligence)
-      })
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  const layout = assistLayout(settings, apple)
-  if (!layout.panel || assist.status.state === 'off') return null
 
   const run = async (kind: Result['kind']): Promise<void> => {
     setWorking(kind)
@@ -74,7 +56,10 @@ export const LiveAssistPanel = ({
   const { status, suggestion, headline } = assist
 
   return (
-    <section className="live__card live-assist" aria-label={t.ariaLabel}>
+    <section
+      className={layout.captions ? 'live__card live-assist live-assist--captions' : 'live__card live-assist'}
+      aria-label={t.ariaLabel}
+    >
       <p className="live-assist__heading">
         <strong>{t.heading}</strong>
         <span className="live-assist__badge">{t.preview}</span>

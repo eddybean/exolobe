@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings, mergeSettings } from '@domain/Settings'
-import { appendNoteLines, assistLayout, isPinnedToBottom, liveAssistSetting } from '@renderer/library/liveAssist'
+import {
+  appendNoteLines,
+  assistLayout,
+  isPinnedToBottom,
+  liveAssistSetting,
+  showsAssistPanel
+} from '@renderer/library/liveAssist'
 
 describe('appendNoteLines', () => {
   it('メモの末尾に行を足し、足した行に今の時刻を付ける', () => {
@@ -25,6 +31,24 @@ describe('isPinnedToBottom', () => {
   it('最下部付近なら追いかけ、上へ読み戻していたら止める', () => {
     expect(isPinnedToBottom({ scrollTop: 192, clientHeight: 200, scrollHeight: 400 })).toBe(true)
     expect(isPinnedToBottom({ scrollTop: 100, clientHeight: 200, scrollHeight: 400 })).toBe(false)
+  })
+})
+
+describe('showsAssistPanel', () => {
+  const enabled = mergeSettings(defaultSettings('ja'), { liveAssist: { enabled: true } }).liveAssist
+
+  it('有効で、字幕の側が動き出していれば出す（使えない理由も出すので unavailable でも出す）', () => {
+    const layout = assistLayout(enabled, 'available')
+    expect(showsAssistPanel(layout, { state: 'starting' })).toBe(true)
+    expect(showsAssistPanel(layout, { state: 'running' })).toBe(true)
+    expect(showsAssistPanel(layout, { state: 'unavailable', reason: 'crashed' })).toBe(true)
+  })
+
+  it('止まっている間と、無効のときは出さない', () => {
+    expect(showsAssistPanel(assistLayout(enabled, 'available'), { state: 'off' })).toBe(false)
+    expect(showsAssistPanel(assistLayout(defaultSettings('ja').liveAssist, 'available'), { state: 'running' })).toBe(
+      false
+    )
   })
 })
 
