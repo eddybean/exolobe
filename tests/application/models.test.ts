@@ -4,6 +4,7 @@ import {
   DeleteModel,
   DownloadModel,
   GetModelStatus,
+  PruneRetiredModels,
   UpdateModel,
   type ModelStorePort
 } from '@application/usecases/models'
@@ -16,7 +17,7 @@ import {
   modelPackagesFor,
   requiredAssets
 } from '@domain/ModelCatalog'
-import type { ManagedAsset, ManagedAssetId } from '@domain/ModelCatalog'
+import type { ManagedAsset, ManagedAssetId, RetiredAsset } from '@domain/ModelCatalog'
 import { initialStepStates, startStep, succeedStep, type Recording, type StepStates } from '@domain/Recording'
 import { defaultSettings } from '@domain/Settings'
 import { FakeRecordingRepository, FakeSettingsRepository } from './fakes'
@@ -58,7 +59,39 @@ class FakeModelStore implements ModelStorePort {
     this.removed.push(asset.id)
     this.present.delete(this.pathFor(asset))
   }
+  discarded: RetiredAsset[] = []
+  failDiscardOf?: string
+  async discard(retired: RetiredAsset): Promise<void> {
+    if (retired.id === this.failDiscardOf) throw new Error('EPERM')
+    this.discarded.push(retired)
+  }
 }
+
+describe('PruneRetiredModels', () => {
+  const retired: RetiredAsset[] = [
+    { id: 'old-a', fileName: 'old' },
+    { id: 'old-b', fileName: 'old' },
+    { id: 'old-vad', fileName: 'vad.onnx' }
+  ]
+
+  it('カタログから外した配布物をすべて片付ける', async () => {
+    const store = new FakeModelStore()
+
+    await new PruneRetiredModels(store, retired).execute()
+
+    expect(store.discarded).toEqual(retired)
+  })
+
+  it('1 つ消せなくても残りは片付け、失敗を返す（起動を止めない）', async () => {
+    const store = new FakeModelStore()
+    store.failDiscardOf = 'old-a'
+
+    const failures = await new PruneRetiredModels(store, retired).execute()
+
+    expect(store.discarded.map((r) => r.id)).toEqual(['old-b', 'old-vad'])
+    expect(failures.map((f) => f.id)).toEqual(['old-a'])
+  })
+})
 
 describe('ModelCatalog', () => {
   it('文字起こし・無音検出・要約のモデルは必須、話者識別は任意にする', () => {
@@ -90,13 +123,8 @@ describe('ModelCatalog', () => {
       { diarization: { segmentationModelPath: '/p' } },
       { diarization: { embeddingModelPath: '/p' } },
       { search: { modelPath: '/p' } },
-      { transcription: { haasEncoderPath: '/p' } },
-      // encoder.data は encoder が隣から読む。
-      {},
-      { transcription: { haasDecoderPath: '/p' } },
-      { transcription: { haasJoinerPath: '/p' } },
-      { transcription: { haasTokensPath: '/p' } },
-      { transcription: { haasVadModelPath: '/p' } }
+      { transcription: { cohereModelPath: '/p' } },
+      { transcription: { cohereNanoModelPath: '/p' } }
     ])
   })
 
@@ -140,11 +168,13 @@ describe('ModelCatalog', () => {
 
 describe('modelPackagesFor', () => {
   it('Core ML が使えれば、Core ML のエンコーダも並べる', () => {
-    expect(modelPackagesFor({ coreMl: true }).map((pkg) => pkg.id)).toContain('transcription-coreml-encoder')
+    expect(modelPackagesFor({ coreMl: true, crispAsr: true }).map((pkg) => pkg.id)).toContain(
+      'transcription-coreml-encoder'
+    )
   })
 
   it('Core ML が使えない OS（Windows）では、Core ML のエンコーダを並べない', () => {
-    const ids = modelPackagesFor({ coreMl: false }).map((pkg) => pkg.id)
+    const ids = modelPackagesFor({ coreMl: false, crispAsr: false }).map((pkg) => pkg.id)
 
     expect(ids).not.toContain('transcription-coreml-encoder')
     expect(ids).toContain('transcription-model')
@@ -247,7 +277,7 @@ describe('GetModelStatus', () => {
 
 describe('GetModelStatus（OS で使えるもの）', () => {
   it('渡されたパッケージだけを返す', async () => {
-    const packages = modelPackagesFor({ coreMl: false })
+    const packages = modelPackagesFor({ coreMl: false, crispAsr: false })
     const status = await new GetModelStatus(
       new FakeSettingsRepository(defaultSettings('ja')),
       new FakeModelStore(),
@@ -264,7 +294,7 @@ describe('DownloadModel（OS で使えるもの）', () => {
     const download = new DownloadModel(
       new FakeSettingsRepository(defaultSettings('ja')),
       store,
-      modelPackagesFor({ coreMl: false })
+      modelPackagesFor({ coreMl: false, crispAsr: false })
     )
 
     await expect(download.execute({ id: 'transcription-coreml-encoder' })).rejects.toThrow()

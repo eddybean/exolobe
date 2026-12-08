@@ -108,6 +108,7 @@ const build = async (options: { summarizerError?: Error } = {}) => {
     process: new ProcessRecording({
       settings,
       fallbackLanguage: 'ja',
+      transcriptionCapabilities: { cohere: false },
       repository,
       artifacts,
       system: new NodeSystemResourceProbe(),

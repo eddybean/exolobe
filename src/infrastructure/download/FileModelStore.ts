@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { mkdir, rename, rm, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, win32 } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import type { ModelStorePort } from '@application/usecases/models'
-import type { ManagedAsset, ManagedAssetId } from '@domain/ModelCatalog'
+import type { ManagedAsset, ManagedAssetId, RetiredAsset } from '@domain/ModelCatalog'
 import { AppError, toMessage } from '@domain/errors'
 import { AssetDownloader, hashOf } from './AssetDownloader'
 import { ModelManifest } from './ModelManifest'
@@ -110,6 +110,20 @@ export class FileModelStore implements ModelStorePort {
       await rm(target, { recursive: true, force: true })
     }
     await this.manifest.set(asset.id, undefined)
+  }
+
+  /**
+   * カタログから外した配布物を消す（ADR-051）。models ディレクトリの外を指す名前は扱わない
+   * （カタログの誤りで利用者のファイルを消さないため）。記録が無ければ installed.json に触れない。
+   */
+  async discard(retired: RetiredAsset): Promise<void> {
+    const target = resolve(this.modelsDir, retired.fileName)
+    // 名前はカタログの定数だが、書き損じ（空や `..`）で models ディレクトリそのものや外を消さないよう確かめる。
+    const inside = relative(this.modelsDir, target)
+    if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return
+
+    await rm(target, { recursive: true, force: true })
+    if (await this.manifest.get(retired.id)) await this.manifest.set(retired.id, undefined)
   }
 
   async fetch(

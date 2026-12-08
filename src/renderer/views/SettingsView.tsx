@@ -9,6 +9,8 @@ import {
   settingsSummaryPrompt,
   summarizationProviderOf,
   TRANSCRIPTION_PROVIDERS,
+  transcriptionEngineOf,
+  transcriptionModelPathOf,
   transcriptionProviderOf,
   updateCheckIntervalOf,
   type Settings,
@@ -63,10 +65,14 @@ export const SettingsView = ({
   const settings = setup.settings
   const t = settingsText()
   const usesGemma = summarizationProviderOf(settings) === 'llama-cpp'
-  const usesHaas = transcriptionProviderOf(settings) === 'haas-ja'
-  const customPrompt = settings.summarization.promptMode === 'custom'
   // OS に無い機能の設定は出さない（ADR-048）。
   const features = platformFeatures(platform())
+  // Windows に持ち込まれた設定で Cohere を選んでいても、そこでは whisper で起こす（選択肢も出さない）。
+  const transcriptionCapabilities = { cohere: features.cohereTranscription }
+  const provider = features.cohereTranscription ? transcriptionProviderOf(settings) : 'whisper-cpp'
+  const cohereModelPath =
+    provider === 'whisper-cpp' ? undefined : transcriptionModelPathOf(settings.transcription, provider)
+  const customPrompt = settings.summarization.promptMode === 'custom'
 
   const update = (patch: SettingsPatch): void => {
     setError(undefined)
@@ -165,24 +171,30 @@ export const SettingsView = ({
     transcription: (
       <>
         <SettingsCard title={t.transcription.methodCardTitle}>
-          <Field label={t.transcription.engineLabel} hint={t.transcription.engineHint}>
+          <Field
+            label={t.transcription.engineLabel}
+            {...(features.cohereTranscription ? { hint: t.transcription.engineHint } : {})}
+          >
             <select
-              value={transcriptionProviderOf(settings)}
+              value={provider}
               onChange={(event) => {
-                const provider = TRANSCRIPTION_PROVIDERS.find((candidate) => candidate === event.target.value)
-                if (provider) update({ transcription: { provider } })
+                const next = TRANSCRIPTION_PROVIDERS.find((candidate) => candidate === event.target.value)
+                if (next) update({ transcription: { provider: next } })
               }}
             >
               <option value="whisper-cpp">{t.transcription.engineWhisper}</option>
-              <option value="haas-ja">{t.transcription.engineHaas}</option>
+              {features.cohereTranscription && <option value="cohere-2b">{t.transcription.engineCohere}</option>}
+              {features.cohereTranscription && <option value="cohere-nano">{t.transcription.engineCohereNano}</option>}
             </select>
           </Field>
-          {/* 選んでいる間はずっと見せる。日本語以外の録音が黙って whisper で起こされると、選んだ意味を疑わせる。 */}
-          {usesHaas && (
+          {/* 選んでいる間はずっと見せる。自動判定の録音が黙って whisper で起こされると、選んだ意味を疑わせる。 */}
+          {cohereModelPath !== undefined && (
             <div className="settings__caution">
-              <p>{t.transcription.haasCaution}</p>
-              {settings.transcription.language !== 'ja' && <p>{t.transcription.haasLanguageCaution}</p>}
-              {!settings.transcription.haasEncoderPath && <p>{t.transcription.haasModelMissing}</p>}
+              <p>{t.transcription.cohereCaution}</p>
+              {transcriptionEngineOf(settings, transcriptionCapabilities) === 'whisper-cpp' && (
+                <p>{t.transcription.cohereLanguageCaution}</p>
+              )}
+              {!cohereModelPath && <p>{t.transcription.cohereModelMissing}</p>}
             </div>
           )}
 

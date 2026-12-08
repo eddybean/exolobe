@@ -8,9 +8,9 @@ export interface CaseResult {
   readonly scenario: string
   /**
    * whisper の VAD の有無（既定は vad。no-vad は VAD モデルが無いときの逃げ道、ADR-020）か、
-   * Haas-ja-v1.0（VAD は常に使う、ADR-049）。
+   * Cohere Transcribe 2.0 の 2B / nano（VAD は常に使う、ADR-051）。
    */
-  readonly config: 'vad' | 'no-vad' | 'haas'
+  readonly config: 'vad' | 'no-vad' | 'cohere-2b' | 'cohere-nano'
   readonly cer: number
   readonly hallucinatedChars: number
   readonly missedUtterances: number

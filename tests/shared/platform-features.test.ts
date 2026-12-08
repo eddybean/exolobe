@@ -7,16 +7,18 @@ describe('platformFeatures', () => {
       appleIntelligence: true,
       heAac: true,
       calendar: true,
-      liveAssist: true
+      liveAssist: true,
+      cohereTranscription: true
     })
   })
 
-  it('Windows では Apple Intelligence・HE-AAC・カレンダー連携を使わない（ADR-048）', () => {
+  it('Windows では Apple Intelligence・HE-AAC・カレンダー連携・Cohere の文字起こしを使わない（ADR-048、ADR-051）', () => {
     expect(platformFeatures('windows')).toEqual({
       appleIntelligence: false,
       heAac: false,
       calendar: false,
-      liveAssist: false
+      liveAssist: false,
+      cohereTranscription: false
     })
   })
 })

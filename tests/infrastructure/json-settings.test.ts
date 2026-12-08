@@ -62,6 +62,16 @@ describe('JsonSettingsRepository', () => {
     expect(settings.audio).toEqual(defaultSettings('ja').audio)
   })
 
+  it('廃止した Haas を選んでいた設定は whisper.cpp として読む（ADR-051）', async () => {
+    const legacy = join(dir, 'haas.json')
+    await writeFile(legacy, JSON.stringify({ transcription: { provider: 'haas-ja', language: 'ja' } }), 'utf8')
+
+    const settings = await new JsonSettingsRepository(legacy, 'ja').load()
+
+    expect(settings.transcription.provider).toBe('whisper-cpp')
+    expect(settings.transcription.language).toBe('ja')
+  })
+
   /** 選び方（ADR-047）を足す前は、全文が既定と一致するかで「書き換えたか」を見ていた。 */
   describe('要約プロンプトの選び方を持たない設定', () => {
     const load = async (summarization: object) => {

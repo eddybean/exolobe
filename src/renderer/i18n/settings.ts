@@ -55,14 +55,16 @@ const ja = {
   transcription: {
     methodCardTitle: '文字起こしの方法',
     engineLabel: 'エンジン',
-    engineHint: 'Haas は日本語専用で、日本語の認識の誤りが Whisper より少ないモデルです。',
+    engineHint:
+      'Cohere は日本語と英語で Whisper より認識の誤りが少ないモデルです。nano は小さく速い代わりに、精度は Whisper と同程度です。',
     engineWhisper: 'Whisper（large-v3-turbo）',
-    engineHaas: 'Haas（Haas-ja-v1.0）',
-    haasCaution:
-      'Haas では用語集が効かず、無音区間は設定に関わらず常に除きます（無音や BGM から文が生まれるのを防ぐため）。',
-    haasLanguageCaution:
-      '言語が「日本語」以外なので、録音は Whisper で文字起こしします。Haas を使うには言語を「日本語」にしてください。',
-    haasModelMissing: 'Haas のモデルがまだ取得されていません。「モデル」で取得してください。',
+    engineCohere: 'Cohere Transcribe 2.0',
+    engineCohereNano: 'Cohere Transcribe 2.0 nano（軽量）',
+    cohereCaution:
+      'Cohere では用語集が効かず、無音区間は設定に関わらず常に除きます（無音や BGM から文が生まれるのを防ぐため）。',
+    cohereLanguageCaution:
+      '言語が「自動判定」なので、録音は Whisper で文字起こしします。Cohere を使うには言語を「日本語」か「英語」にしてください。',
+    cohereModelMissing: 'このモデルがまだ取得されていません。「モデル」で取得してください。',
     languageLabel: '言語',
     languageOptionJa: '日本語',
     languageOptionEn: '英語',
@@ -223,14 +225,16 @@ const en: typeof ja = {
   transcription: {
     methodCardTitle: 'Transcription method',
     engineLabel: 'Engine',
-    engineHint: 'Haas is a Japanese-only model that makes fewer recognition errors in Japanese than Whisper.',
+    engineHint:
+      'Cohere makes fewer recognition errors than Whisper in Japanese and English. Nano is smaller and faster, with accuracy about the same as Whisper.',
     engineWhisper: 'Whisper (large-v3-turbo)',
-    engineHaas: 'Haas (Haas-ja-v1.0)',
-    haasCaution:
-      'With Haas, the glossary has no effect, and silent stretches are always skipped regardless of the setting (so silence and background music do not turn into sentences).',
-    haasLanguageCaution:
-      'The language is not set to Japanese, so recordings are transcribed with Whisper. Set the language to Japanese to use Haas.',
-    haasModelMissing: 'The Haas model has not been downloaded yet. Download it under Models.',
+    engineCohere: 'Cohere Transcribe 2.0',
+    engineCohereNano: 'Cohere Transcribe 2.0 nano (light)',
+    cohereCaution:
+      'With Cohere, the glossary has no effect, and silent stretches are always skipped regardless of the setting (so silence and background music do not turn into sentences).',
+    cohereLanguageCaution:
+      'The language is set to auto-detect, so recordings are transcribed with Whisper. Set the language to Japanese or English to use Cohere.',
+    cohereModelMissing: 'This model has not been downloaded yet. Download it under Models.',
     languageLabel: 'Language',
     languageOptionJa: 'Japanese',
     languageOptionEn: 'English',

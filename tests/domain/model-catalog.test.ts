@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { MANAGED_ASSETS, findPackage, requiredAssets } from '@domain/ModelCatalog'
+import {
+  MANAGED_ASSETS,
+  MODEL_PACKAGES,
+  RETIRED_ASSETS,
+  findAsset,
+  findPackage,
+  modelPackagesFor,
+  requiredAssets
+} from '@domain/ModelCatalog'
 
 describe('MANAGED_ASSETS', () => {
   it('Hugging Face の URL はブランチではなくコミットで固定する', () => {
@@ -18,44 +26,54 @@ describe('MANAGED_ASSETS', () => {
   })
 })
 
-describe('Haas-ja-v1.0 のパッケージ', () => {
-  const haas = findPackage('haas-ja')
-
-  it('モデルの 5 ファイルと VAD を 1 つのパッケージとして取得させる', () => {
-    expect(haas?.assets.map((asset) => asset.id)).toEqual([
-      'haas-encoder',
-      'haas-encoder-data',
-      'haas-decoder',
-      'haas-joiner',
-      'haas-tokens',
-      'haas-vad'
+describe('Cohere Transcribe 2.0 のパッケージ（ADR-051）', () => {
+  it('2B と nano を別々に取得させる（片方だけで動く）', () => {
+    expect(findPackage('cohere-2b')?.assets.map((asset) => asset.fileName)).toEqual(['cohere-transcribe-2-q8_0.gguf'])
+    expect(findPackage('cohere-nano')?.assets.map((asset) => asset.fileName)).toEqual([
+      'cohere-transcribe-2-nano-q8_0.gguf'
     ])
-    expect(haas?.bytes).toBe(haas?.assets.reduce((sum, asset) => sum + asset.bytes, 0))
   })
 
   it('任意で、録音を通すのに欠かせないものには入れない', () => {
-    expect(haas?.optional).toBe(true)
-    expect(requiredAssets().filter((asset) => asset.id.startsWith('haas-'))).toEqual([])
+    expect(requiredAssets().filter((asset) => asset.id.startsWith('cohere-'))).toEqual([])
   })
 
-  it('encoder が相対名で引く encoder.data と同じディレクトリに、元の名前のまま置く', () => {
-    const files = Object.fromEntries((haas?.assets ?? []).map((asset) => [asset.id, asset.fileName]))
-
-    expect(files['haas-encoder']).toBe('haas-ja-v1.0/encoder.quantized.onnx')
-    expect(files['haas-encoder-data']).toBe('haas-ja-v1.0/encoder.data')
+  it('取得したパスを設定のそれぞれの項目に書く', () => {
+    expect(findAsset('cohere-2b')?.applyTo('/m/a.gguf')).toEqual({ transcription: { cohereModelPath: '/m/a.gguf' } })
+    expect(findAsset('cohere-nano')?.applyTo('/m/b.gguf')).toEqual({
+      transcription: { cohereNanoModelPath: '/m/b.gguf' }
+    })
   })
 
-  it('取得したパスを設定の Haas の項目に書く', () => {
-    const patches = (haas?.assets ?? []).map((asset) => asset.applyTo(`/m/${asset.fileName}`))
+  it('CrispASR を同梱していない環境（Windows）では一覧に出さない', () => {
+    const ids = (crispAsr: boolean) => modelPackagesFor({ coreMl: crispAsr, crispAsr }).map((pkg) => pkg.id)
 
-    expect(patches).toEqual([
-      { transcription: { haasEncoderPath: '/m/haas-ja-v1.0/encoder.quantized.onnx' } },
-      // encoder.data は encoder が自分で読むので、設定に書く項目が無い。
-      {},
-      { transcription: { haasDecoderPath: '/m/haas-ja-v1.0/decoder.onnx' } },
-      { transcription: { haasJoinerPath: '/m/haas-ja-v1.0/joiner.onnx' } },
-      { transcription: { haasTokensPath: '/m/haas-ja-v1.0/tokens.txt' } },
-      { transcription: { haasVadModelPath: '/m/silero_vad.onnx' } }
+    expect(ids(true)).toEqual(expect.arrayContaining(['cohere-2b', 'cohere-nano']))
+    expect(ids(false)).not.toContain('cohere-2b')
+    expect(ids(false)).not.toContain('cohere-nano')
+  })
+})
+
+describe('廃止した配布物', () => {
+  it('Haas-ja-v1.0（ADR-049、ADR-051 で廃止）はカタログに無く、片付ける対象に載る', () => {
+    expect(MODEL_PACKAGES.filter((pkg) => pkg.id.startsWith('haas'))).toEqual([])
+    expect(RETIRED_ASSETS).toEqual([
+      { id: 'haas-encoder', fileName: 'haas-ja-v1.0' },
+      { id: 'haas-encoder-data', fileName: 'haas-ja-v1.0' },
+      { id: 'haas-decoder', fileName: 'haas-ja-v1.0' },
+      { id: 'haas-joiner', fileName: 'haas-ja-v1.0' },
+      { id: 'haas-tokens', fileName: 'haas-ja-v1.0' },
+      { id: 'haas-vad', fileName: 'silero_vad.onnx' }
     ])
+  })
+
+  it('今のカタログと名前が重ならない（使っているファイルを消さない）', () => {
+    const live = new Set(MANAGED_ASSETS.flatMap((asset) => [asset.id, asset.fileName.split('/')[0]]))
+
+    expect(RETIRED_ASSETS.filter((retired) => live.has(retired.id) || live.has(retired.fileName))).toEqual([])
+  })
+
+  it('models ディレクトリの外を指さない', () => {
+    expect(RETIRED_ASSETS.filter((retired) => /(^|\/)\.\.(\/|$)|^\//.test(retired.fileName))).toEqual([])
   })
 })

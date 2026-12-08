@@ -19,8 +19,8 @@ import { NodeLlamaSessionFactory } from '@infrastructure/summarization/NodeLlama
 import { resolveAppleLmBinary } from '@infrastructure/summarization/resolveAppleLmBinary'
 import { NodeSystemResourceProbe } from '@infrastructure/system/NodeSystemResourceProbe'
 import { resolveBundledBinary } from '@infrastructure/system/resolveBundledBinary'
-import { SherpaHaasSessionFactory } from '@infrastructure/transcription/SherpaHaasSessionFactory'
-import { SherpaHaasTranscriber } from '@infrastructure/transcription/SherpaHaasTranscriber'
+import { CrispAsrTranscriber } from '@infrastructure/transcription/CrispAsrTranscriber'
+import { resolveCrispAsrBinary } from '@infrastructure/transcription/resolveCrispAsrBinary'
 import {
   WhisperCppTranscriber,
   droppedSegmentLogger,
@@ -30,8 +30,10 @@ import { resolveWhisperBinary } from '@infrastructure/transcription/resolveWhisp
 import {
   summarizationProviderOf,
   transcriptionEngineOf,
+  transcriptionModelPathOf,
   type DiarizationSettings,
   type Settings,
+  type TranscriptionCapabilities,
   type TranscriptionSettings
 } from '@domain/Settings'
 import type { Locale } from '@shared/i18n/locale'
@@ -57,6 +59,7 @@ export const createPipeline = async (
   return new ProcessRecording({
     settings,
     fallbackLanguage: uiLocale,
+    transcriptionCapabilities: TRANSCRIPTION_CAPABILITIES,
     progress,
     system: new NodeSystemResourceProbe(),
     repository: new FileRecordingRepository(locator),
@@ -71,8 +74,20 @@ export const createPipeline = async (
   })
 }
 
+/** crispasr は macOS にだけ同梱する（ADR-051）。結線の container.ts のモデルの一覧と同じ条件。 */
+const TRANSCRIPTION_CAPABILITIES: TranscriptionCapabilities = { cohere: process.platform === 'darwin' }
+
 /**
- * 設定で選んだエンジンで文字起こしする（ADR-049）。Haas は会議の言語が日本語のときだけ使い、
+ * 配布版に同梱したバイナリを探すときの手がかり。ワーカーは electron を持たないので、
+ * 配布版かどうかは main が渡す OMR_RESOURCES の有無で見分ける（開発時はリポジトリの resources/bin）。
+ */
+const bundledBinaryParams = (): { packaged: boolean; resourcesPath: string } => {
+  const resourcesPath = process.env['OMR_RESOURCES']
+  return { packaged: resourcesPath !== undefined, resourcesPath: resourcesPath ?? '' }
+}
+
+/**
+ * 設定で選んだエンジンで文字起こしする（ADR-051）。Cohere は会議の言語が日本語か英語のときだけ使い、
  * それ以外は whisper に任せる（判断は `transcriptionEngineOf`）。
  */
 const createTranscriber = (
@@ -82,18 +97,15 @@ const createTranscriber = (
   dropped: DroppedSegmentReporter | undefined
 ): TranscriptionPort => {
   const config = current.transcription
-  if (transcriptionEngineOf(current) === 'haas-ja') {
-    return new SherpaHaasTranscriber(
-      {
-        encoderPath: config.haasEncoderPath,
-        decoderPath: config.haasDecoderPath,
-        joinerPath: config.haasJoinerPath,
-        tokensPath: config.haasTokensPath,
-        vadModelPath: config.haasVadModelPath,
-        ...(dropped === undefined ? {} : { onDropped: dropped })
-      },
-      new SherpaHaasSessionFactory()
-    )
+  const engine = transcriptionEngineOf(current, TRANSCRIPTION_CAPABILITIES)
+  if (engine !== 'whisper-cpp') {
+    return new CrispAsrTranscriber({
+      binaryPath: resolveCrispAsrBinary(bundledBinaryParams()) ?? 'crispasr',
+      modelPath: transcriptionModelPathOf(config, engine),
+      // 無音や BGM から文を作らせないため、VAD の設定に関わらず常に掛ける。
+      vadModelPath: config.vadModelPath && existsSync(config.vadModelPath) ? config.vadModelPath : '',
+      ...(dropped === undefined ? {} : { onDropped: dropped })
+    })
   }
 
   return new WhisperCppTranscriber({
@@ -143,11 +155,7 @@ const createSummarizer = async (current: Settings): Promise<LlamaCppSummarizer> 
     )
   }
 
-  const resourcesPath = process.env['OMR_RESOURCES']
-  const binaryPath = resolveAppleLmBinary({
-    packaged: resourcesPath !== undefined,
-    resourcesPath: resourcesPath ?? ''
-  })
+  const binaryPath = resolveAppleLmBinary(bundledBinaryParams())
   // コンテキスト長はモデルに聞く（設定の contextSize は Gemma 用）。使えなければ最初の応答が
   // 理由つきで失敗するので、分割の大きさは macOS 27 の値で仮に決めておけば足りる。
   const status = await appleIntelligenceStatus(binaryPath)
@@ -162,17 +170,9 @@ const createSummarizer = async (current: Settings): Promise<LlamaCppSummarizer> 
   )
 }
 
-/**
- * OS の変換器（macOS は afconvert、Windows は audioconv.exe）。ワーカーは electron を持たないので、
- * 配布版かどうかは main が渡す OMR_RESOURCES の有無で見分ける（開発時はリポジトリの resources/bin）。
- */
-const audioConverters = (): ReturnType<typeof audioConvertersFor> => {
-  const resourcesPath = process.env['OMR_RESOURCES']
-  return audioConvertersFor(
-    process.platform,
-    resolveAudioConvBinary({ packaged: resourcesPath !== undefined, resourcesPath: resourcesPath ?? '' })
-  )
-}
+/** OS の変換器（macOS は afconvert、Windows は audioconv.exe）。 */
+const audioConverters = (): ReturnType<typeof audioConvertersFor> =>
+  audioConvertersFor(process.platform, resolveAudioConvBinary(bundledBinaryParams()))
 
 /** macOS 27 の Apple Intelligence のコンテキスト長。applelm が答えられないときの仮の値。 */
 const APPLE_INTELLIGENCE_CONTEXT_SIZE = 8_192
