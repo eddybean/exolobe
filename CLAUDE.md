@@ -267,7 +267,8 @@ IPC ハンドラは `src/main/ipc/handlers.ts`、公開は `src/preload/index.ts
 - 文字起こしのエンジンに Cohere Transcribe 2.0（2B / nano）を選べる（ADR-051）が、**既定は whisper のまま**にする。
   GGUF を同梱の `crispasr`（CrispASR の CLI、Metal）で動かし、**macOS だけ**で選べる（`platformFeatures().cohereTranscription`）。
   使うのは**会議の言語が `ja` / `en` のときだけ**で（`transcriptionEngineOf`）、`auto` は whisper に任せる。VAD は設定に関わらず
-  常に掛ける（whisper の `ggml-silero-v5.1.2.bin` を共用）。JSON の区間は複数の文を含むので `parseCrispAsrJson` が文に分け、
+  常に掛ける（whisper の `ggml-silero-v5.1.2.bin` を共用）。区間の余白は `-vp 500` で広げ、`--require-vad` を外さない
+  （Silero は声の始まりを 0.5 秒ほど遅れて拾い、既定の 30ms では語頭が削れる。VAD を読めないと黙って固定長で起こし続ける）。JSON の区間は複数の文を含むので `parseCrispAsrJson` が文に分け、
   本文と確率はトークン（byte fallback の `<0xE6>` は UTF-8 に戻す）、時刻は語から取る。確信度の下限 -1 は whisper の値を借りた暫定。
   VAD が発話 0 件だと crispasr は JSON を書かずに正常終了するので、それを空の結果として扱う。
   **CrispASR の版を上げたら公開コーパスで前後を比べる**（作者が 1 人の派生で、版とコミットは `scripts/build-crispasr.sh` が固定する）。

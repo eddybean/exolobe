@@ -66,6 +66,10 @@ describe('CrispAsrTranscriber', () => {
     // 無音や BGM から文を作らせないため、VAD は設定に関わらず常に掛ける。
     expect(argv).toContain('--vad')
     expect(argv[argv.indexOf('-vm') + 1]).toBe('/models/vad.bin')
+    // Silero は声の始まりを 0.5 秒ほど遅れて検出することがあり、既定の余白（30ms）では語頭が削れる。
+    expect(argv[argv.indexOf('-vp') + 1]).toBe('500')
+    // VAD のモデルを読めないと、黙って固定長の区切りで起こし続ける。それをさせない。
+    expect(argv).toContain('--require-vad')
     expect(segments).toEqual([{ speakerId: 'remote', startMs: 1_000, endMs: 1_800, text: 'こんにちは。' }])
     expect(existsSync(join(dir, 'remote.json'))).toBe(false)
   })
@@ -160,6 +164,14 @@ describe('describeCrispAsrFailure', () => {
       "gguf_init_from_file: failed to open GGUF file '/m.gguf'\nerror: failed to initialize whisper context"
     expect(describeCrispAsrFailure('/bin/crispasr', new Error('Command failed'), stderr)).toEqual({
       code: 'cohereModelLoadFailed'
+    })
+  })
+
+  it('VAD のモデルを読めなければ、モデルが無いこととして知らせる', () => {
+    const stderr =
+      "crispasr: error: required VAD model '/v.bin' failed to load for 'remote.wav' (--require-vad/--strict-pipeline)"
+    expect(describeCrispAsrFailure('/bin/crispasr', new Error('Command failed'), stderr)).toEqual({
+      code: 'cohereModelNotConfigured'
     })
   })
 

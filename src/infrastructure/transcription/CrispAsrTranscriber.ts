@@ -9,10 +9,15 @@ import { TranscriptionError, execFileRunner, hasNoSamples, progressReader, type 
 /** `-pp` が stderr に出す行。`crispasr: progress =   7% (1/14 slices)` のように空白で桁を揃える。 */
 export const crispAsrProgressReader = progressReader(/^crispasr:\s*progress\s*=\s*(\d+)%/)
 
+/** VAD の区間の前後に足す余白（ミリ秒）。250 では足りなかった（ADR-051）。 */
+const VAD_SPEECH_PAD_MS = 500
+
 /** CrispASR の失敗を、利用者が次に何をすべきか分かる理由へ翻訳する。 */
 export const describeCrispAsrFailure = (binaryPath: string, error: unknown, stderr: string): ErrorReason => {
   const message = toMessage(error)
   if (/ENOENT/.test(message)) return { code: 'crispasrNotFound', binaryPath }
+  // `--require-vad` で止めたもの。VAD のモデルが消えたか壊れているので、取り直しを促す。
+  if (/required VAD model/i.test(stderr)) return { code: 'cohereModelNotConfigured' }
   if (/failed to open GGUF|failed to initialize/i.test(`${message}${stderr}`)) return { code: 'cohereModelLoadFailed' }
   return { code: 'transcriptionFailed', detail: message }
 }
@@ -70,6 +75,12 @@ export class CrispAsrTranscriber implements TranscriptionPort {
       '--vad',
       '-vm',
       this.config.vadModelPath,
+      // Silero は声の始まりを 0.5 秒ほど遅れて検出することがあり、既定の余白（30ms）では区間の頭の語が削れた
+      // （実録音で「承知しました」が「しました」に）。区間は 1 トラックの中なので、広げても入るのは自分の声か無音。
+      '-vp',
+      String(VAD_SPEECH_PAD_MS),
+      // VAD のモデルを読めないと、CrispASR は警告だけ出して固定長の区切りで起こし続ける。無音から文を作らせないために止める。
+      '--require-vad',
       ...(this.config.threads ? ['-t', String(this.config.threads)] : [])
     ]
     const readProgress = params.onProgress ? crispAsrProgressReader(params.onProgress) : undefined

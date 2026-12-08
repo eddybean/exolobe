@@ -4821,23 +4821,24 @@
         </p>
         <p>
           公開コーパスの人の声（FLEURS / Common Voice 8 / ReazonSpeech の各 100 発話、M4 16GB、Q8_0 の GGUF）で、whisper（large-v3-turbo + VAD）と比べた。
+          Cohere の数字は、VAD の区間の前後に 500ms の余白を足した後のもの（決定を参照。足す前は 2B が 3.5% / 7.7% / 10.6%、nano が 4.8% / 9.0% / 12.5%）。
         </p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>エンジン</th><th>FLEURS</th><th>CV8</th><th>ReazonSpeech</th><th>whisper との差（300 発話の全体 CER、95% 区間）</th></tr></thead>
             <tbody>
               <tr><td>whisper（VAD 有り）</td><td>5.8%</td><td>10.0%</td><td>12.5%</td><td>—</td></tr>
-              <tr><td>Cohere 2B</td><td>3.5%</td><td>7.7%</td><td>10.6%</td><td>−2.2pt [−3.1, −1.3]（Wilcoxon p &lt; 0.0001）</td></tr>
-              <tr><td>Cohere nano</td><td>4.8%</td><td>9.0%</td><td>12.5%</td><td>−0.7pt [−1.8, +0.3]（区間が 0 をまたぐ）</td></tr>
-              <tr><td>Haas-ja-v1.0</td><td>4.7%</td><td>1.2%</td><td>4.3%</td><td>2B の方が FLEURS で −1.2pt、全体では +2.4pt（CV8 と ReazonSpeech は学習データの重なりを疑う）</td></tr>
+              <tr><td>Cohere 2B</td><td>2.4%</td><td>5.2%</td><td>5.5%</td><td>−4.6pt [−5.5, −3.7]（Wilcoxon p &lt; 0.0001）</td></tr>
+              <tr><td>Cohere nano</td><td>4.2%</td><td>7.4%</td><td>7.0%</td><td>−2.8pt [−3.7, −1.9]（Wilcoxon p &lt; 0.0001）</td></tr>
+              <tr><td>Haas-ja-v1.0</td><td>4.7%</td><td>1.2%</td><td>4.3%</td><td>FLEURS では 2B の方が 2.3pt 良い。CV8 と ReazonSpeech は Haas が良いが、学習データの重なりを疑う</td></tr>
             </tbody>
           </table>
         </div>
         <p>
-          雑音・BGM・打鍵を挟んだ約 10 分の長尺でも、作り話はどのエンジンも 0 字だった。2B は FLEURS で whisper より良く（2.7% と 4.6%）、ReazonSpeech でも少し良い（15.6% と 17.9%）が、
-          CV8 では少し悪い（11.2% と 9.7%）。nano は ReazonSpeech の長尺で取りこぼしが多かった（22.5%、20 発話のうち 6 件）。アプリの評価（合成音声）では
-          2B は whisper と同等で、相づちの多い会話でよく（CER 0.074 と 0.135）、発言が重なる会話で 1 件多く取りこぼした（8 件と 7 件）。
-          速さは約 10 分の音声で 2B が 7〜10 秒、nano が 4〜5 秒、whisper が 6〜12 秒。2B の RSS は実測で約 2.3GB だった。
+          雑音・BGM・打鍵を挟んだ約 10 分の長尺（正規化した CER）でも、作り話はどのエンジンも 0 字だった。2B は whisper より FLEURS 1.8% と 4.6%、CV8 6.6% と 9.7%、
+          ReazonSpeech 7.1% と 17.9%、nano は 2.5% / 6.6% / 8.5%。ReazonSpeech の取りこぼしは whisper の 20 発話のうち 5 件に対し、2B も nano も 2 件。
+          アプリの評価（合成音声）では、2B も nano も whisper と同等かそれより良く、相づちの多い会話でよく（CER 0.036 と 0.135）、
+          発言が重なる会話で 1 件多く取りこぼした（8 件と 7 件）。速さは約 10 分の音声で 2B が 7〜9 秒、nano が 3〜5 秒、whisper が 6〜12 秒。2B の RSS は実測で約 2.3GB だった。
         </p>
         <p>
           Haas は使ってみると期待ほどでなく、変換版を sherpa-onnx の内部の挙動に頼って動かしていた（<a href="#adr-049">ADR-049</a>）。
@@ -4857,6 +4858,13 @@
           </li>
           <li>
             <strong>VAD は設定に関わらず常に掛ける。</strong>whisper の VAD のモデル（<code>ggml-silero-v5.1.2.bin</code>）をそのまま使う。無音や BGM を渡さず、区間ごとに起こすので長い録音でもメモリが伸びない。
+          </li>
+          <li>
+            <strong>VAD の区間の前後に 500ms の余白を足し（<code>-vp 500</code>）、VAD のモデルを読めなければ止める（<code>--require-vad</code>）。</strong>
+            Silero は声の始まりを 0.5 秒ほど遅れて検出することがあり、CrispASR の既定の余白（30ms）では区間の頭の語が削れた
+            （仮想マイクで録った実録音で「承知しました」が「しました」に、「公開コーパス」が「パス」になった）。250ms では足りなかった。
+            余白を足すと公開コーパスの CER が 2B で全体 2.4pt 下がり、作り話は増えなかった。区間は 1 トラックの中なので、広げても入るのは同じ話者の声か無音。
+            VAD のモデルを読めないとき CrispASR は警告だけ出して固定長の区切りで起こし続けるので、<code>--require-vad</code> で失敗にし、モデルの取り直しを促す。
           </li>
           <li>
             <strong>区間を文に分け、whisper と同じ関門に掛ける。</strong>1 つの区間に複数の文が入る（実測で 45 秒の区間があった）ので、文末の記号と 0.6 秒以上の語の間で分ける。
@@ -4899,6 +4907,12 @@
                 <td>ReazonSpeech の数字は良いが学習データの重なりを疑い、実際の会議では期待ほどでなかった。sherpa-onnx-node を上げるたびに確かめる手間と、設定の組み合わせが増える</td>
               </tr>
               <tr>
+                <td>語頭の削れ</td>
+                <td>VAD の閾値を下げる（<code>-vt 0.35</code>）</td>
+                <td>不採用</td>
+                <td>手元の録音では余白と同じく直ったが、閾値は区間そのものを増やし、雑音や BGM を発話と取り違えやすくする。余白は検出した区間を広げるだけ</td>
+              </tr>
+              <tr>
                 <td>文の分け方</td>
                 <td>CrispASR の <code>-sp</code>（区間を文で分ける）</td>
                 <td>不採用</td>
@@ -4914,7 +4928,9 @@
           <li>メモリの見積もり（<a href="#adr-024">ADR-024</a>）は whisper と同じ式に GGUF の大きさを入れている。2B は約 4GB と見積もり、実測（約 2.3GB）より大きめ。</li>
           <li>crispasr（v0.8.57）は、VAD が発話を 1 件も拾わないと JSON を書かずに正常終了する。ミュートしたマイクのトラックで普通に起きるので、
             JSON が無いことを「発話 0 件」として扱う。また VAD のモデルを読めないと、警告だけ出して固定長の区切りに切り替える
-            （完全な無音のファイルから「なるほどね。」を作った。平均対数確率 −1.25 で関門に落ちた）。アプリはファイルがあることを確かめてから渡す。</li>
+            （完全な無音のファイルから「なるほどね。」を作った。平均対数確率 −1.25 で関門に落ちた）。アプリはファイルがあることを確かめてから渡し、
+            <code>--require-vad</code> で読めなかったときも止める。</li>
+          <li>余白の 500ms は合成音声と仮想マイクの録音で決めた値。実際の会議で語頭がまだ削れる、あるいは前の発言の語尾が入り込むようなら見直す。</li>
           <li>同梱の crispasr は約 30MB で、配布物がその分大きくなる。CrispASR は作者が 1 人の派生なので、版を上げるときは公開コーパスで前後を比べる。</li>
           <li>アプリの評価（<code>npm run eval:transcription</code>）は crispasr とモデルがあれば Cohere の 2 行も測る（無ければ飛ばす）。基準の <code>baseline.json</code> には whisper の行だけを持つ。</li>
         </ul>
