@@ -20,9 +20,10 @@ npm run fmt          # oxfmt で整形（CI は npm run fmt:check）
 npm test             # vitest run
 npm run test:watch
 npm run build        # typecheck + electron-vite build
-npm run package      # build + whisper-cli / micwatch / calendarevents / applelm / livetranscribe のビルド + electron-builder
+npm run package      # build + whisper-cli / crispasr / micwatch / calendarevents / applelm / livetranscribe のビルド + electron-builder
 npm run setup        # macOS: whisper-cli を Homebrew で導入し、補助プログラムをビルド / Windows: 道具の有無を確かめる
 npm run build:whisper  # whisper.cpp をビルド（macOS: Metal と Core ML / Windows: Vulkan と CPU、Vulkan SDK が要る）。配布版はこちら
+npm run build:crispasr # crispasr（CrispASR の CLI、Cohere Transcribe の文字起こし、Metal）をビルド。macOS 専用
 npm run build:micwatch # micwatch をビルド（macOS: Swift の main.swift / Windows: Rust、同じ native/micwatch に同居）
 npm run build:calendarevents # calendarevents（Swift、カレンダー連携）をビルド
 npm run build:applelm # applelm（Swift、Apple Intelligence での要約）をビルド
@@ -188,7 +189,7 @@ IPC ハンドラは `src/main/ipc/handlers.ts`、公開は `src/preload/index.ts
   チャンクの位置と 8 ビット量子化したベクトルだけ。削除済み録音の分は同期時に消える）
 - 設定 → `userData/settings.json`、録音中の中間 WAV と `tracks.json` → `userData/work/`
   （パイプライン完了時に消える）
-- 同梱バイナリ → `resources/bin/`（`whisper-cli` / `micwatch` / `calendarevents` / `applelm` / `livetranscribe` / `ggml-metal.metal`、Windows は `syscapture.exe` / `audioconv.exe`）。
+- 同梱バイナリ → `resources/bin/`（`whisper-cli` / `crispasr` / `micwatch` / `calendarevents` / `applelm` / `livetranscribe` / `ggml-metal.metal`、Windows は `syscapture.exe` / `audioconv.exe`）。
   ソースは `native/micwatch/` と `native/calendarevents/` と `native/applelm/` と `native/livetranscribe/`（Swift）、`native/syscapture/` と `native/audioconv/`（Rust）。配置は `scripts/build-*` が行う。パスの解決は
   `resolve*Binary.ts` が開発時とパッケージ時で切り替える（ADR-016）
 
@@ -263,14 +264,15 @@ IPC ハンドラは `src/main/ipc/handlers.ts`、公開は `src/preload/index.ts
   判定しない（`settings.json` は全体を保存するので、既定の文面を直すと触っていない人まで「書き換えた」ことになる）。
   既定の本文は画面で編集させず、既定の文面は `DEFAULT_SUMMARY_PROMPT(_EN)` を書き換えれば全員に届く。
   `isDefaultSummaryPrompt` は `promptMode` を持たない前の設定の読み替えにだけ使う。
-- 文字起こしのエンジンに Haas-ja-v1.0 を選べる（ADR-049）が、**既定は whisper のまま**にする。公式の重みは NVIDIA GPU
-  専用なので、有志の量子化版を `sherpa-onnx-node` の `nemo_transducer` で読む。変換版は TDT であることを encoder の
-  メタデータで伝え、予測ネットワーク（KDA）の状態を LSTM の形に詰めて渡している — **sherpa-onnx-node を上げたら、
-  `OMR_HAAS_MODEL_DIR` を付けて `tests/infrastructure/haas-session.test.ts` を走らせる**（無いと skip される）。
-  Haas は**会議の言語が `ja` のときだけ**使い（`transcriptionEngineOf`）、`auto` / `en` は whisper に任せる。
-  VAD は設定に関わらず常に掛け、喋っている区間だけを前後 0.25 秒の余白つきで認識する（無音や BGM から文を作らせない。
-  余白が無いと語頭が削れて聞き違える）。確信度の下限 -1 と除外語「む」「むぅ」は公開コーパスの分布で決めた。トークンは
-  byte fallback（`<0xE6>`）で届くことがあるので、文を組み立てる側で UTF-8 に戻す。用語集は効かない。
+- 文字起こしのエンジンに Cohere Transcribe 2.0（2B / nano）を選べる（ADR-051）が、**既定は whisper のまま**にする。
+  GGUF を同梱の `crispasr`（CrispASR の CLI、Metal）で動かし、**macOS だけ**で選べる（`platformFeatures().cohereTranscription`）。
+  使うのは**会議の言語が `ja` / `en` のときだけ**で（`transcriptionEngineOf`）、`auto` は whisper に任せる。VAD は設定に関わらず
+  常に掛ける（whisper の `ggml-silero-v5.1.2.bin` を共用）。JSON の区間は複数の文を含むので `parseCrispAsrJson` が文に分け、
+  本文と確率はトークン（byte fallback の `<0xE6>` は UTF-8 に戻す）、時刻は語から取る。確信度の下限 -1 は whisper の値を借りた暫定。
+  VAD が発話 0 件だと crispasr は JSON を書かずに正常終了するので、それを空の結果として扱う。
+  **CrispASR の版を上げたら公開コーパスで前後を比べる**（作者が 1 人の派生で、版とコミットは `scripts/build-crispasr.sh` が固定する）。
+  廃止した Haas-ja-v1.0（ADR-049）の設定値 `haas-ja` は読み込み時に whisper と読み替え（`withRetiredTranscriptionProvider`）、
+  取得済みのモデルは起動時に `PruneRetiredModels` が消す。**知らない値まで読み替えない**（ADR-035）。
 - 録音中のアシスト（ADR-050）は**設定で有効にしたときだけ**動かし、既定は無効のまま。**字幕は保存しない**（録音後の文字起こしが正本）。
   自動で出すのは字幕・過去の会議のカード・見出しだけで、要約と ToDo は押したときだけ作る。**メモへの書き込みは renderer が
   「メモに追加」で行う** — main から `note.md` へ書くと画面の自動保存が上書きする。どの発言が過去を指すか・期間は

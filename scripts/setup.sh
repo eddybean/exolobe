@@ -50,6 +50,14 @@ bash "$(dirname "$0")/build-applelm.sh"
 # 録音中のライブ字幕に使う livetranscribe。無ければ録音中のアシストを有効にできないだけ。
 bash "$(dirname "$0")/build-livetranscribe.sh"
 
+# Cohere Transcribe での文字起こしに使う crispasr（ADR-051）。ビルドに cmake が要り数分かかるので、
+# cmake が無ければ飛ばす。無ければ文字起こしのエンジンに Cohere を選べないだけ。
+if command -v cmake >/dev/null 2>&1; then
+  bash "$(dirname "$0")/build-crispasr.sh"
+else
+  echo "[setup] cmake が無いので crispasr を作りません（Cohere の文字起こしを試すなら 'brew install cmake' の後に 'npm run build:crispasr'）。"
+fi
+
 echo
 echo "[setup] 完了しました。'npm run dev' でアプリを起動できます。"
 echo "[setup] モデル（文字起こし・要約）はアプリの初期設定画面からダウンロードできます。"

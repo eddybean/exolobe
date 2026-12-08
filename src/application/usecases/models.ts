@@ -1,10 +1,12 @@
 import type { RecordingRepositoryPort, SettingsRepositoryPort } from '@application/ports'
 import {
   MODEL_PACKAGES,
+  RETIRED_ASSETS,
   findPackage,
   type ManagedAsset,
   type ManagedAssetId,
-  type ModelPackage
+  type ModelPackage,
+  type RetiredAsset
 } from '@domain/ModelCatalog'
 import { ConfigurationError, ModelInUseError } from '@domain/errors'
 import { isProcessing } from '@domain/Recording'
@@ -29,6 +31,8 @@ export interface ModelStorePort {
   cancel(id: ManagedAssetId): void
   /** 管理下に置いたファイルを消す。無ければ何もしない。 */
   remove(asset: ManagedAsset): Promise<void>
+  /** カタログから外した配布物のファイル（またはディレクトリ）と取得の記録を消す。無ければ何もしない。 */
+  discard(retired: RetiredAsset): Promise<void>
 }
 
 export interface ManagedAssetStatus {
@@ -232,6 +236,29 @@ const ensureModelsIdle = async (recordings: RecordingRepositoryPort, action: 'de
   }
 }
 
+/**
+ * カタログから外した配布物（`RetiredAsset`）を片付ける（ADR-051）。起動のたびに呼んでよい（無ければ何もしない）。
+ * 消せなかったものは返すだけにし、起動は止めない。
+ */
+export class PruneRetiredModels {
+  constructor(
+    private readonly store: ModelStorePort,
+    private readonly retired: readonly RetiredAsset[] = RETIRED_ASSETS
+  ) {}
+
+  async execute(): Promise<{ id: string; error: unknown }[]> {
+    const failures: { id: string; error: unknown }[] = []
+    for (const retired of this.retired) {
+      try {
+        await this.store.discard(retired)
+      } catch (error) {
+        failures.push({ id: retired.id, error })
+      }
+    }
+    return failures
+  }
+}
+
 export class CancelModelDownload {
   constructor(private readonly store: ModelStorePort) {}
 
@@ -266,18 +293,9 @@ const configuredPath = (settings: Settings, id: ManagedAssetId): string => {
       return settings.diarization.embeddingModelPath
     case 'search-model':
       return settings.search.modelPath
-    case 'haas-encoder':
-      return settings.transcription.haasEncoderPath
-    // encoder が隣から読むので、設定に対応する項目が無い。
-    case 'haas-encoder-data':
-      return ''
-    case 'haas-decoder':
-      return settings.transcription.haasDecoderPath
-    case 'haas-joiner':
-      return settings.transcription.haasJoinerPath
-    case 'haas-tokens':
-      return settings.transcription.haasTokensPath
-    case 'haas-vad':
-      return settings.transcription.haasVadModelPath
+    case 'cohere-2b':
+      return settings.transcription.cohereModelPath
+    case 'cohere-nano':
+      return settings.transcription.cohereNanoModelPath
   }
 }

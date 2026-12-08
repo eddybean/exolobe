@@ -39,6 +39,7 @@ import {
   DeleteModel,
   DownloadModel,
   GetModelStatus,
+  PruneRetiredModels,
   UpdateModel
 } from '@application/usecases/models'
 import type { ImportFormats } from '@domain/AudioImport'
@@ -133,6 +134,8 @@ export interface Container {
   readonly discardRecording: DiscardRecording
   /** 実行中のまま残ったステップを失敗に直す。パイプラインが何も動かしていないときだけ呼ぶ。 */
   readonly recoverInterruptedSteps: RecoverInterruptedSteps
+  /** カタログから外したモデルを片付ける（ADR-051）。起動時に呼ぶ。 */
+  readonly pruneRetiredModels: PruneRetiredModels
   readonly listFolders: ListFolders
   readonly createFolder: CreateFolder
   readonly renameFolder: RenameFolder
@@ -254,7 +257,11 @@ export const createContainer = (): Container => {
   // モデルは再取得できるキャッシュなので、録音の保存先とは分けて置く。
   const models = new FileModelStore(join(userData, 'models'))
   // Core ML は macOS にしか無い。Windows では Core ML のエンコーダを一覧にも出さない（ADR-048）。
-  const modelPackages = modelPackagesFor({ coreMl: process.platform === 'darwin' })
+  // CrispASR（Cohere Transcribe）も今は macOS にだけ同梱する（ADR-051）。
+  const modelPackages = modelPackagesFor({
+    coreMl: process.platform === 'darwin',
+    crispAsr: process.platform === 'darwin'
+  })
   // 意味検索の索引も再生成できるキャッシュ。書き込みは検索ワーカーが行い、
   // main は容量の確認と一括削除にだけ使う。
   const searchIndex = new FileSearchIndex(join(userData, SEARCH_INDEX_DIR))
@@ -286,6 +293,7 @@ export const createContainer = (): Container => {
     stopRecording: new StopRecording(capture),
     discardRecording: new DiscardRecording(capture),
     recoverInterruptedSteps: new RecoverInterruptedSteps({ repository }),
+    pruneRetiredModels: new PruneRetiredModels(models),
     // 変換は取り込み時に済ませるので、パイプライン側の結線は増えない（ADR-030）。
     importAudioFile: new ImportAudioFile({
       settings,

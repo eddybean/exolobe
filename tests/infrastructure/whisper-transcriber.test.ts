@@ -9,9 +9,9 @@ import {
   formatDroppedSegment,
   parseWhisperJson,
   whisperProgressReader,
-  type DroppedSegment,
-  type WhisperRunner
+  type DroppedSegment
 } from '@infrastructure/transcription/WhisperCppTranscriber'
+import type { CliRunner } from '@infrastructure/transcription/cliRunner'
 import { WavFileWriter } from '@infrastructure/audio/wav'
 
 const whisperJson = (entries: { from: number; to: number; text: string }[]): string =>
@@ -381,7 +381,7 @@ describe('WhisperCppTranscriber', () => {
   })
 
   /** 渡された引数を記録しつつ、空の JSON だけ書き出すランナー。 */
-  const captureArgv = (seen: string[][]): WhisperRunner => {
+  const captureArgv = (seen: string[][]): CliRunner => {
     return async ({ argv }) => {
       seen.push([...argv])
       const prefixIndex = argv.indexOf('--output-file')
@@ -390,7 +390,7 @@ describe('WhisperCppTranscriber', () => {
   }
 
   /** whisper-cli の代わりに JSON を書き出すランナー。 */
-  const runnerWriting = (entries: { from: number; to: number; text: string }[]): WhisperRunner => {
+  const runnerWriting = (entries: { from: number; to: number; text: string }[]): CliRunner => {
     return async ({ argv }) => {
       const prefixIndex = argv.indexOf('--output-file')
       await writeFile(`${argv[prefixIndex + 1]}.json`, whisperJson(entries), 'utf8')

@@ -1,14 +1,17 @@
-import { execFile } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
 import type { TranscriptionPort } from '@application/ports'
-import { AppError, toMessage, type ErrorReason } from '@domain/errors'
+import { toMessage, type ErrorReason } from '@domain/errors'
 import { glossaryPrompt } from '@domain/Glossary'
 import type { TranscriptSegment } from '@domain/TranscriptSegment'
-import { wavDurationMs } from '@infrastructure/audio/wav'
-import { textDropReason, type DropReason, type DroppedSegment, type DroppedSegmentReporter } from './segmentFilters'
-import { collapseRepeats, dropRepeatedSegments } from './repetition'
-
-export class TranscriptionError extends AppError {}
+import {
+  TranscriptionError,
+  execFileRunner,
+  hasNoSamples,
+  parseCliJson,
+  progressReader,
+  type CliRunner
+} from './cliRunner'
+import { gateSegments, type DroppedSegment, type DroppedSegmentReporter, type ScoredPiece } from './segmentFilters'
 
 /** whisper-cli が `--output-json` で書き出す JSON の必要な部分だけを写した型。 */
 interface WhisperJson {
@@ -59,16 +62,6 @@ export const parseVadSpans = (stderr: string): VadSpan[] =>
     vadStartMs: secondsToMs(vadStart),
     vadEndMs: secondsToMs(vadEnd)
   }))
-
-/**
- * セグメントを捨てる平均対数確率の下限。
- *
- * whisper-cli の `--logprob-thold` の既定値と同じ -1.0 を使う。whisper.cpp は
- * この値をデコードのやり直し判断にしか使わず、確信度の低いセグメントも出力へ残す。
- * 雑音や複数人の声が重なった区間で生まれるハルシネーションはここが低いので、
- * 同じ基準で落とす。閾値を上げると本物の発話まで巻き込むため、下げる側にだけ倒す。
- */
-const MIN_AVG_LOGPROB = -1
 
 /**
  * `[_BEG_]` や `[_TT_100]` のような、発話ではない制御トークン。
@@ -158,17 +151,10 @@ export const parseWhisperJson = (
   /** VAD の発話区間の対応表。あれば、区間をまたいだ発言を区間ごとに切り直す。 */
   vadSpans: readonly VadSpan[] = []
 ): TranscriptSegment[] => {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw) as unknown
-  } catch (error: unknown) {
-    throw new TranscriptionError({ code: 'transcriptionOutputUnreadable' }, { cause: error })
-  }
-
-  const entries = (parsed as WhisperJson).transcription
+  const entries = (parseCliJson(raw) as WhisperJson).transcription
   if (!Array.isArray(entries)) return []
 
-  const segments = entries.flatMap((entry): TranscriptSegment[] => {
+  const pieces = entries.flatMap((entry): ScoredPiece[] => {
     const text = (entry.text ?? '').trim()
     if (text.length === 0) return []
 
@@ -176,27 +162,15 @@ export const parseWhisperJson = (
     const endMs = entry.offsets?.to
     if (typeof startMs !== 'number' || typeof endMs !== 'number') return []
 
-    const pieces = splitAtVadGaps({ startMs, endMs, text, tokens: entry.tokens ?? [] }, vadSpans)
-    return pieces.flatMap((piece): TranscriptSegment[] => {
-      // ループを縮めてから他の関門に掛ける。「ご視聴ありがとうございました」が
-      // 繰り返されていても、縮めれば定型句として落とせる。
-      const { text, removed } = collapseRepeats(piece.text)
-      const segment = { startMs: piece.startMs, endMs: piece.endMs, speakerId, text }
-      if (removed) onDropped?.({ ...segment, text: removed, reason: 'repetition' })
-
-      const logprob = averageLogprob(piece.tokens)
-      const reason = dropReason(text, logprob)
-      if (reason === undefined) return [segment]
-
-      onDropped?.({ ...segment, reason, ...(logprob === undefined ? {} : { avgLogprob: logprob }) })
-      return []
-    })
+    return splitAtVadGaps({ startMs, endMs, text, tokens: entry.tokens ?? [] }, vadSpans).map((piece) => ({
+      startMs: piece.startMs,
+      endMs: piece.endMs,
+      text: piece.text,
+      avgLogprob: averageLogprob(piece.tokens)
+    }))
   })
 
-  // 他の関門を通ったものだけで比べる。落とした定型句を挟んでもループは続いている。
-  const { kept, dropped } = dropRepeatedSegments(segments)
-  for (const segment of dropped) onDropped?.({ ...segment, reason: 'repetition' })
-  return kept
+  return gateSegments(pieces, speakerId, onDropped)
 }
 
 interface SegmentPiece {
@@ -371,76 +345,10 @@ const splitAtVadGaps = (piece: SegmentPiece, spans: readonly VadSpan[]): Segment
   })
 }
 
-/** セグメントを落とす理由。落とさないなら undefined。 */
-const dropReason = (text: string, logprob: number | undefined): DropReason | undefined => {
-  const byText = textDropReason(text)
-  if (byText !== undefined) return byText
-  if (logprob !== undefined && logprob < MIN_AVG_LOGPROB) return 'low-confidence'
-  return undefined
-}
-
-/**
- * サンプルを 1 つも持たない WAV かどうか。
- *
- * WAV として読めないものは false を返して whisper に判断させる。ここで握り潰すと
- * 壊れたファイルまで「発話なし」になり、本当の失敗が見えなくなる。
- */
-const hasNoSamples = async (wavPath: string): Promise<boolean> => {
-  try {
-    return (await wavDurationMs(wavPath)) === 0
-  } catch {
-    return false
-  }
-}
-
 /** `--print-progress` が stderr に出す行。`progress =  21%` のように空白で桁を揃える。 */
 const PROGRESS_LINE = /whisper_print_progress_callback:\s*progress\s*=\s*(\d+)%/
 
-/**
- * stderr のチャンクから進捗の割合（0〜1）を読み取る関数を作る。
- *
- * stderr は行の区切りと無関係な単位で届くため、行が揃うまで溜めてから読む。
- * 切れ目でそのまま読むと「progress = 2」と「1%」に割れて、21% を取り逃がす。
- */
-export const whisperProgressReader = (onProgress: (fraction: number) => void): ((chunk: string) => void) => {
-  let pending = ''
-  return (chunk) => {
-    const lines = (pending + chunk).split('\n')
-    pending = lines.pop() ?? ''
-    for (const line of lines) {
-      const match = PROGRESS_LINE.exec(line)
-      if (match?.[1]) onProgress(Number(match[1]) / 100)
-    }
-  }
-}
-
-/** whisper-cli を起動する処理。テストで差し替えられるよう切り出す。 */
-export type WhisperRunner = (args: {
-  binaryPath: string
-  argv: readonly string[]
-  /** stderr を届いた順に渡す。進捗を読むために使う。 */
-  onStderr?: (chunk: string) => void
-}) => Promise<void>
-
-const defaultRunner: WhisperRunner = ({ binaryPath, argv, onStderr }) =>
-  new Promise((resolve, reject) => {
-    const child = execFile(
-      binaryPath,
-      [...argv],
-      // VAD を使うときはログを止めないので、長い会議では発話区間 1 つにつき 3 行ずつ増える。
-      // 既定の 1MB を越えると whisper-cli ごと止められるため、上限を十分に上げておく。
-      { maxBuffer: 64 * 1024 * 1024 },
-      (error, _stdout, stderr) => {
-        if (error) {
-          reject(new TranscriptionError(describeFailure(binaryPath, error, stderr), { cause: error }))
-          return
-        }
-        resolve()
-      }
-    )
-    // execFile は stderr を溜めて失敗時の文言に使うので、その経路は残したまま横から覗く。
-    if (onStderr) child.stderr?.on('data', (chunk: Buffer | string) => onStderr(String(chunk)))
-  })
+export const whisperProgressReader = progressReader(PROGRESS_LINE)
 
 /** whisper-cli の失敗を、利用者が次に何をすべきか分かる理由へ翻訳する。 */
 export const describeFailure = (binaryPath: string, error: unknown, stderr: string): ErrorReason => {
@@ -477,7 +385,7 @@ export class WhisperCppTranscriber implements TranscriptionPort {
        */
       onDropped?: DroppedSegmentReporter
     },
-    private readonly run: WhisperRunner = defaultRunner
+    private readonly run: CliRunner = execFileRunner(describeFailure)
   ) {}
 
   async transcribe(params: {

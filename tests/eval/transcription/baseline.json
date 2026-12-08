@@ -37,21 +37,6 @@
       }
     },
     {
-      "scenario": "meeting",
-      "config": "haas",
-      "cer": 0.0456140350877193,
-      "hallucinatedChars": 0,
-      "missedUtterances": 0,
-      "utterances": 10,
-      "longestRepeatRun": 1,
-      "dropped": {
-        "non-speech": 0,
-        "boilerplate": 0,
-        "low-confidence": 0,
-        "repetition": 0
-      }
-    },
-    {
       "scenario": "backchannel",
       "config": "vad",
       "cer": 0.1349862258953168,
@@ -77,21 +62,6 @@
       "dropped": {
         "non-speech": 0,
         "boilerplate": 1,
-        "low-confidence": 0,
-        "repetition": 0
-      }
-    },
-    {
-      "scenario": "backchannel",
-      "config": "haas",
-      "cer": 0.12121212121212122,
-      "hallucinatedChars": 0,
-      "missedUtterances": 0,
-      "utterances": 24,
-      "longestRepeatRun": 1,
-      "dropped": {
-        "non-speech": 0,
-        "boilerplate": 0,
         "low-confidence": 0,
         "repetition": 0
       }
@@ -127,21 +97,6 @@
       }
     },
     {
-      "scenario": "crosstalk",
-      "config": "haas",
-      "cer": 0.4245614035087719,
-      "hallucinatedChars": 0,
-      "missedUtterances": 7,
-      "utterances": 20,
-      "longestRepeatRun": 1,
-      "dropped": {
-        "non-speech": 0,
-        "boilerplate": 0,
-        "low-confidence": 0,
-        "repetition": 0
-      }
-    },
-    {
       "scenario": "noisy",
       "config": "vad",
       "cer": 0.05263157894736842,
@@ -172,21 +127,6 @@
       }
     },
     {
-      "scenario": "noisy",
-      "config": "haas",
-      "cer": 0.07719298245614035,
-      "hallucinatedChars": 0,
-      "missedUtterances": 0,
-      "utterances": 10,
-      "longestRepeatRun": 1,
-      "dropped": {
-        "non-speech": 0,
-        "boilerplate": 0,
-        "low-confidence": 0,
-        "repetition": 0
-      }
-    },
-    {
       "scenario": "music",
       "config": "vad",
       "cer": 0.03859649122807018,
@@ -205,21 +145,6 @@
       "scenario": "music",
       "config": "no-vad",
       "cer": 0.03859649122807018,
-      "hallucinatedChars": 0,
-      "missedUtterances": 0,
-      "utterances": 10,
-      "longestRepeatRun": 1,
-      "dropped": {
-        "non-speech": 0,
-        "boilerplate": 0,
-        "low-confidence": 0,
-        "repetition": 0
-      }
-    },
-    {
-      "scenario": "music",
-      "config": "haas",
-      "cer": 0.08070175438596491,
       "hallucinatedChars": 0,
       "missedUtterances": 0,
       "utterances": 10,

@@ -51,7 +51,7 @@ asarUnpack:
 mac:
   category: public.app-category.productivity
   # whisper-cli は whisper.cpp が macOS 版 CLI を配布していないため、
-  # scripts/build-whisper.sh でビルドしたものをここから同梱する。
+  # scripts/build-whisper.sh でビルドしたものをここから同梱する。crispasr（build-crispasr.sh、ADR-051）も同じ。
   extraResources:
     - from: resources/bin
       to: bin

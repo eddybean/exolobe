@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { textDropReason } from '@infrastructure/transcription/segmentFilters'
+import { gateSegments, textDropReason, type DroppedSegment } from '@infrastructure/transcription/segmentFilters'
 
 describe('textDropReason', () => {
   it('非発話マーカーだけのセグメントを落とす', () => {
@@ -15,9 +15,34 @@ describe('textDropReason', () => {
   it('定型句を含むだけの本物の発言は残す', () => {
     expect(textDropReason('資料の共有ありがとうございました')).toBeUndefined()
   })
+})
 
-  it('エンジン固有の定型句を足せる', () => {
-    expect(textDropReason('はい。', ['はい'])).toBe('boilerplate')
-    expect(textDropReason('はい。')).toBeUndefined()
+describe('gateSegments', () => {
+  const piece = (text: string, avgLogprob: number | undefined = -0.1) => ({
+    startMs: 0,
+    endMs: 1_000,
+    text,
+    avgLogprob
+  })
+
+  it('定型句と確信度の低いものを落とし、理由を知らせる', () => {
+    const dropped: DroppedSegment[] = []
+
+    const kept = gateSegments(
+      [
+        piece('本題に入ります'),
+        piece('ご視聴ありがとうございました'),
+        piece('なるほどね', -1.25),
+        piece('確率なし', undefined)
+      ],
+      'remote',
+      (d) => dropped.push(d)
+    )
+
+    expect(kept.map((s) => s.text)).toEqual(['本題に入ります', '確率なし'])
+    expect(dropped.map((d) => [d.text, d.reason, d.avgLogprob])).toEqual([
+      ['ご視聴ありがとうございました', 'boilerplate', -0.1],
+      ['なるほどね', 'low-confidence', -1.25]
+    ])
   })
 })

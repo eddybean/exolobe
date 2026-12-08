@@ -125,14 +125,15 @@ export const customSummaryPromptSeed = (settings: Settings, uiLanguage: MeetingL
 export const DEFAULT_CLUSTERING_THRESHOLD = 0.5
 
 /**
- * 文字起こしに使うエンジン（ADR-049）。
+ * 文字起こしに使うエンジン（ADR-051）。
  *
- * `whisper-cpp` は同梱の whisper-cli（large-v3-turbo）。`haas-ja` は Haas-ja-v1.0 を
- * sherpa-onnx-node で動かす。Haas は日本語専用なので、使うかどうかは `transcriptionEngineOf` が言語も見て決める。
+ * `whisper-cpp` は同梱の whisper-cli（large-v3-turbo）。`cohere-2b` / `cohere-nano` は Cohere Transcribe 2.0 と
+ * その軽量版を同梱の CrispASR で動かす（macOS のみ）。Cohere は会議の言語が決まっているときだけ使うので、
+ * 実際に使うエンジンは `transcriptionEngineOf` が言語も見て決める。
  */
-export type TranscriptionProvider = 'whisper-cpp' | 'haas-ja'
+export type TranscriptionProvider = 'whisper-cpp' | 'cohere-2b' | 'cohere-nano'
 
-export const TRANSCRIPTION_PROVIDERS: readonly TranscriptionProvider[] = ['whisper-cpp', 'haas-ja']
+export const TRANSCRIPTION_PROVIDERS: readonly TranscriptionProvider[] = ['whisper-cpp', 'cohere-2b', 'cohere-nano']
 
 const isTranscriptionProvider = (value: unknown): value is TranscriptionProvider =>
   TRANSCRIPTION_PROVIDERS.includes(value as TranscriptionProvider)
@@ -160,19 +161,10 @@ export interface TranscriptionSettings {
    * 変換の規則は `@domain/Glossary`。
    */
   readonly glossary: readonly string[]
-  /**
-   * Haas-ja-v1.0（sherpa-onnx 形式）の 4 ファイル。未取得なら空文字。
-   * encoder は隣の encoder.data を相対名で読むので、同じディレクトリに置かれている前提。
-   */
-  readonly haasEncoderPath: string
-  readonly haasDecoderPath: string
-  readonly haasJoinerPath: string
-  readonly haasTokensPath: string
-  /**
-   * Haas の前に掛ける VAD（ONNX 形式の Silero）。whisper 用の ggml 形式とは別のファイル。
-   * Haas は無音や BGM から文を作りうるので、`vadEnabled` に関わらず常に使う。
-   */
-  readonly haasVadModelPath: string
+  /** Cohere Transcribe 2.0（2B、GGUF）。未取得なら空文字。 */
+  readonly cohereModelPath: string
+  /** Cohere Transcribe 2.0 nano（GGUF）。未取得なら空文字。 */
+  readonly cohereNanoModelPath: string
 }
 
 /**
@@ -347,16 +339,62 @@ export const summarizationProviderOf = (settings: Settings): SummarizationProvid
 export const transcriptionProviderOf = (settings: Settings): TranscriptionProvider =>
   isTranscriptionProvider(settings.transcription.provider) ? settings.transcription.provider : 'whisper-cpp'
 
+/** Cohere に任せる会議の言語。評価したのは日本語だけで、英語は公式の評価を根拠にする（ADR-051）。 */
+const COHERE_LANGUAGES: readonly string[] = ['ja', 'en']
+
 /**
  * 実際に文字起こしに使うエンジン。
  *
- * Haas は日本語でしか学習していないので、会議の言語が日本語と決まっているときだけ使う。
- * `auto` は録音ごとに言語を判定する設定で、UI が日本語でも英語の会議はありうるため whisper に任せる。
+ * Cohere は会議の言語が日本語か英語と決まっているときだけ使う。`auto` は録音ごとに言語を判定する設定で、
+ * Cohere は短い発話での言語の判定が弱いと公式が述べているため whisper に任せる。
  */
-export const transcriptionEngineOf = (settings: Settings): TranscriptionProvider =>
-  transcriptionProviderOf(settings) === 'haas-ja' && settings.transcription.language === 'ja'
-    ? 'haas-ja'
+export const transcriptionEngineOf = (
+  settings: Settings,
+  capabilities: TranscriptionCapabilities
+): TranscriptionProvider => {
+  const provider = transcriptionProviderOf(settings)
+  return provider !== 'whisper-cpp' && capabilities.cohere && COHERE_LANGUAGES.includes(settings.transcription.language)
+    ? provider
     : 'whisper-cpp'
+}
+
+/**
+ * 文字起こしのエンジンを動かせる環境か。Cohere は同梱の crispasr が要り、macOS にしか同梱しない（ADR-051）。
+ * 設定は OS をまたいで持ち込めるので、選ばれていても動かせない所では whisper に倒す。
+ */
+export interface TranscriptionCapabilities {
+  readonly cohere: boolean
+}
+
+/** エンジンが読み込むモデルのパス。未取得なら空文字。 */
+export const transcriptionModelPathOf = (
+  transcription: TranscriptionSettings,
+  engine: TranscriptionProvider
+): string => {
+  switch (engine) {
+    case 'whisper-cpp':
+      return transcription.modelPath
+    case 'cohere-2b':
+      return transcription.cohereModelPath
+    case 'cohere-nano':
+      return transcription.cohereNanoModelPath
+  }
+}
+
+/**
+ * 廃止したエンジン。ADR-049 の Haas-ja-v1.0（ADR-051 で廃止）。
+ *
+ * 選んでいた人の設定にはこの値が残る。そのままだと保存のたびに `validateSettings` が弾き、
+ * 関係のない設定まで保存できなくなるので、読み込むときに whisper へ読み替える。読み替えるのは
+ * 廃止した既知の値だけで、知らない値は新しい版が足したものかもしれないので推し量って書き換えない（ADR-035）。
+ * 読み替えた値は次に何かを保存したときに書かれる。
+ */
+const RETIRED_TRANSCRIPTION_PROVIDERS: readonly string[] = ['haas-ja']
+
+export const withRetiredTranscriptionProvider = (settings: Settings): Settings =>
+  RETIRED_TRANSCRIPTION_PROVIDERS.includes(settings.transcription.provider)
+    ? { ...settings, transcription: { ...settings.transcription, provider: 'whisper-cpp' } }
+    : settings
 
 export interface Settings {
   /** ユーザーが初期設定で選ぶ保存先。未選択なら null。 */
@@ -429,11 +467,8 @@ export const defaultSettings = (language: MeetingLanguage): Settings => ({
     vadEnabled: true,
     vadModelPath: '',
     glossary: [],
-    haasEncoderPath: '',
-    haasDecoderPath: '',
-    haasJoinerPath: '',
-    haasTokensPath: '',
-    haasVadModelPath: ''
+    cohereModelPath: '',
+    cohereNanoModelPath: ''
   },
   summarization: {
     provider: 'llama-cpp',

@@ -72,6 +72,41 @@ describe('FileModelStore.remove', () => {
 /** テスト用の擬似アーカイブは配布物と中身が違うので、チェックサムだけ外す。 */
 const unverified = ({ sha256: _ignored, ...rest }: ManagedAsset): ManagedAsset => rest
 
+describe('FileModelStore.discard（カタログから外した配布物）', () => {
+  it('ディレクトリごと消し、取得の記録も消す', async () => {
+    await mkdir(join(modelsDir, 'old-model'), { recursive: true })
+    await writeFile(join(modelsDir, 'old-model', 'encoder.onnx'), 'x')
+    await writeFile(
+      join(modelsDir, 'installed.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        assets: { 'old-encoder': { path: 'old-model/encoder.onnx', sha256: 'a'.repeat(64), size: 1, mtimeMs: 1 } }
+      })
+    )
+
+    await store.discard({ id: 'old-encoder', fileName: 'old-model' })
+
+    expect(existsSync(join(modelsDir, 'old-model'))).toBe(false)
+    expect(JSON.parse(await readFile(join(modelsDir, 'installed.json'), 'utf8')).assets).toEqual({})
+  })
+
+  it('無くても失敗せず、記録のファイルも作らない（起動のたびに呼ぶ）', async () => {
+    await expect(store.discard({ id: 'old-vad', fileName: 'vad.onnx' })).resolves.toBeUndefined()
+    expect(existsSync(join(modelsDir, 'installed.json'))).toBe(false)
+  })
+
+  it('models ディレクトリの外は消さない', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'omr-outside-'))
+    await writeFile(join(outside, 'keep'), 'x')
+    try {
+      await store.discard({ id: 'x', fileName: join('..', outside.split('/').at(-1) ?? '') })
+      expect(existsSync(join(outside, 'keep'))).toBe(true)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+})
+
 describe.skipIf(notMacOS)('FileModelStore.fetch（zip アーカイブ）', () => {
   /** ditto で固めた zip を返す fetch。Core ML エンコーダの配布形と同じ形にする。 */
   const zipOf = async (dir: string): Promise<FetchLike> => {

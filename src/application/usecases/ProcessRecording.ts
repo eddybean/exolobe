@@ -36,7 +36,14 @@ import {
 } from '@domain/MemoryGuard'
 import { findAsset } from '@domain/ModelCatalog'
 import { meetingLanguageOf, type MeetingLanguage } from '@domain/MeetingLanguage'
-import { summarizationProviderOf, summaryPromptFor, transcriptionEngineOf, type Settings } from '@domain/Settings'
+import {
+  summarizationProviderOf,
+  summaryPromptFor,
+  transcriptionEngineOf,
+  transcriptionModelPathOf,
+  type Settings,
+  type TranscriptionCapabilities
+} from '@domain/Settings'
 import {
   REMOTE_SPEAKER_ID,
   SELF_SPEAKER_ID,
@@ -71,6 +78,8 @@ export interface ProcessRecordingDeps {
    * 話者の既定名・要約プロンプト・メモの見出しをこれで決める。
    */
   readonly fallbackLanguage: MeetingLanguage
+  /** 動かせる文字起こしのエンジン。メモリの見積もりを実際に起こすエンジンで行うため（ADR-051）。 */
+  readonly transcriptionCapabilities: TranscriptionCapabilities
 }
 
 /** 各ステップが必要とする先行ステップ。先行が失敗したステップは実行せずスキップする。 */
@@ -253,10 +262,9 @@ export class ProcessRecording {
   private async demandOf(step: PipelineStep, settings: Settings): Promise<MemoryDemand | undefined> {
     switch (step) {
       case 'transcribe': {
-        const modelFileBytes =
-          transcriptionEngineOf(settings) === 'haas-ja'
-            ? haasModelBytes(settings)
-            : await this.modelBytes(settings.transcription.modelPath, 'transcription-model')
+        const modelFileBytes = await this.modelBytes(
+          ...transcriptionModelOf(settings, this.deps.transcriptionCapabilities)
+        )
         if (modelFileBytes === undefined) return undefined
         return {
           bytes: estimateTranscriptionBytes({ modelFileBytes }),
@@ -547,11 +555,16 @@ const buildSpeakers = (
 }
 
 /**
- * Haas の重みの大きさ。encoder.data は encoder が隣から読むので設定にパスが無く、カタログの値で数える。
- * 変換版の実測（20 秒前後の区間で RSS 約 1GB）は、whisper と同じ見積もりの式で安全側に収まる（ADR-049）。
+ * 文字起こしに読み込むモデルのパスとカタログの ID。Cohere の GGUF の実測 RSS（2B 約 2.3GB）は、
+ * whisper と同じ見積もりの式で安全側に収まる（ADR-051）。
  */
-const haasModelBytes = (settings: Settings): number | undefined => {
-  if (!settings.transcription.haasEncoderPath) return undefined
-  const ids = ['haas-encoder', 'haas-encoder-data', 'haas-decoder', 'haas-joiner']
-  return ids.reduce((sum, id) => sum + (findAsset(id)?.bytes ?? 0), 0)
+const transcriptionModelOf = (
+  settings: Settings,
+  capabilities: TranscriptionCapabilities
+): [path: string, assetId: string] => {
+  const engine = transcriptionEngineOf(settings, capabilities)
+  return [
+    transcriptionModelPathOf(settings.transcription, engine),
+    engine === 'whisper-cpp' ? 'transcription-model' : engine
+  ]
 }

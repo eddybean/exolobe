@@ -107,6 +107,7 @@ Releases ページから新しい .dmg を取得してアプリを入れ替え�
 | Gemma 4 E4B (QAT q4_0) | 要約 | 5.2GB |
 | pyannote segmentation / 3D-Speaker | 話者分割（任意） | 約 35MB |
 | whisper エンコーダ (Core ML) | 文字起こしの高速化（任意） | 1.2GB |
+| Cohere Transcribe 2.0 / nano (Q8_0) | 文字起こしの別のエンジン（任意、macOS） | 2.3GB / 0.5GB |
 
 ダウンロードは中断でき、次回は途中から再開します。チェックサムを検証するため、
 壊れたモデルを掴むことはありません。**モデルが無くても録音は始められます**ので、
@@ -158,7 +159,7 @@ npm run dev
 ```
 
 モデルはアプリの初期設定画面からダウンロードできるので、`npm run setup` が
-入れるのは `whisper-cli` だけです。Windows（対応中）では `npm run setup` は道具の有無を
+入れるのは `whisper-cli` と補助プログラムだけです（cmake があれば、Cohere の文字起こしに使う `crispasr` もビルドします）。Windows（対応中）では `npm run setup` は道具の有無を
 確かめて知らせるだけで、何も入れません。
 
 ## 音声キャプチャの方式
@@ -289,6 +290,7 @@ npm run test:manual   # 音が鳴るので、会議中は避けてください
 会議風の音声（雑音・相づち・声の重なり・BGM）をアプリと同じ経路で起こし、CER・無音区間に出た
 文字数・取りこぼした発話・同じ文の連続を、基準（`baseline.json`）と並べて出します。
 モデルと whisper-cli が要り、数値が macOS の版で揺れるので CI では走りません。
+`crispasr`（`npm run build:crispasr`）と Cohere のモデルがあれば、Cohere Transcribe の 2 行も並べて測ります。
 
 ```bash
 npm run eval:transcription                             # 基準との差を表で出す
@@ -334,5 +336,5 @@ Pull Request は歓迎します。ライセンス上の前提は [CONTRIBUTING.m
 を参照してください。
 
 同梱・利用しているサードパーティのライブラリはいずれも許諾的ライセンスです
-（whisper.cpp / audiotee / node-llama-cpp / Electron / React = MIT、
+（whisper.cpp / CrispASR / audiotee / node-llama-cpp / Electron / React = MIT、
 sherpa-onnx = Apache-2.0）。それぞれのライセンスは各配布元に従います。

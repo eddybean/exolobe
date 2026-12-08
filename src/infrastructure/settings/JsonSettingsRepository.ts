@@ -11,6 +11,7 @@ import {
   defaultSettings,
   legacySummaryPromptMode,
   mergeSettings,
+  withRetiredTranscriptionProvider,
   type Settings,
   type SettingsPatch
 } from '@domain/Settings'
@@ -64,7 +65,9 @@ export class JsonSettingsRepository implements SettingsRepositoryPort {
     // 状態を作らない。
     this.stored = await readStoredJson(this.filePath, isPlainObject)
     const stored = this.stored.kind === 'ok' ? (this.stored.value as SettingsPatch) : {}
-    this.cache = withLegacyPromptMode(mergeSettings(defaultSettings(this.language), stored), stored)
+    this.cache = withRetiredTranscriptionProvider(
+      withLegacyPromptMode(mergeSettings(defaultSettings(this.language), stored), stored)
+    )
     return this.cache
   }
 

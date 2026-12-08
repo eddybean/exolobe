@@ -1,5 +1,8 @@
+import type { TranscriptSegment } from '@domain/TranscriptSegment'
+import { collapseRepeats, dropRepeatedSegments } from './repetition'
+
 /**
- * テキストだけで判断できる関門。エンジンに依らないので、whisper と Haas で共用する（ADR-049）。
+ * テキストだけで判断できる関門。エンジンに依らないので、whisper と Cohere（CrispASR）で共用する（ADR-051）。
  * 確信度やタイムスタンプで判断する関門は、エンジンごとの出力の形に依るので各実装が持つ。
  */
 
@@ -25,7 +28,7 @@ export interface DroppedSegment {
  */
 export type DroppedSegmentReporter = (dropped: DroppedSegment) => void
 
-/** whisper が挿入する非発話マーカー。Haas は出さないが、出ても発言ではないので共用する。 */
+/** whisper が挿入する非発話マーカー。Cohere は出さないが、出ても発言ではないので共用する。 */
 const NON_SPEECH = /^(\[[^\]]*\]|\([^)]*\)|♪+|＊+)$/
 
 /**
@@ -67,15 +70,60 @@ const stripTrailingPunctuation = (text: string): string => text.replace(/[。．
 const matches = (list: readonly string[], text: string): boolean =>
   list.includes(stripTrailingPunctuation(text).trim().toLowerCase())
 
-/**
- * セグメントをテキストだけで落とす理由。落とさないなら undefined。
- * `extraBoilerplate` はエンジン固有の定型句（小文字・末尾の句読点なしで書く）。
- */
-export const textDropReason = (
-  text: string,
-  extraBoilerplate: readonly string[] = []
-): 'non-speech' | 'boilerplate' | undefined => {
+/** セグメントをテキストだけで落とす理由。落とさないなら undefined。 */
+export const textDropReason = (text: string): 'non-speech' | 'boilerplate' | undefined => {
   if (NON_SPEECH.test(text)) return 'non-speech'
-  if (matches(HALLUCINATIONS, text) || matches(extraBoilerplate, text)) return 'boilerplate'
+  if (matches(HALLUCINATIONS, text)) return 'boilerplate'
   return undefined
+}
+
+/**
+ * セグメントを捨てる平均対数確率の下限。
+ *
+ * whisper-cli の `--logprob-thold` の既定値と同じ -1.0 を使う。whisper.cpp は
+ * この値をデコードのやり直し判断にしか使わず、確信度の低いセグメントも出力へ残す。
+ * 雑音や複数人の声が重なった区間で生まれるハルシネーションはここが低いので、
+ * 同じ基準で落とす。閾値を上げると本物の発話まで巻き込むため、下げる側にだけ倒す。
+ * Cohere は自身の分布で見直すまで同じ値を借りる（ADR-051）。
+ */
+const MIN_AVG_LOGPROB = -1
+
+/** エンジンの出力から切り出した、関門に掛ける前の文。 */
+export interface ScoredPiece {
+  readonly startMs: number
+  readonly endMs: number
+  readonly text: string
+  /** 確率を持つトークンが無ければ undefined。「確率が無い」を「確信度が低い」と読み替えない。 */
+  readonly avgLogprob: number | undefined
+}
+
+/**
+ * 文を関門に掛けて、残すものだけを返す。落としたものは理由を添えて `onDropped` に知らせる。
+ *
+ * ループを縮めてから他の関門に掛ける。「ご視聴ありがとうございました」が繰り返されていても、
+ * 縮めれば定型句として落とせる。同じ文の連続は、他の関門を通ったものだけで比べる
+ * （落とした定型句を挟んでもループは続いている、ADR-038）。
+ */
+export const gateSegments = (
+  pieces: readonly ScoredPiece[],
+  speakerId: string,
+  onDropped?: DroppedSegmentReporter
+): TranscriptSegment[] => {
+  const segments = pieces.flatMap((piece): TranscriptSegment[] => {
+    const { text, removed } = collapseRepeats(piece.text)
+    const segment = { startMs: piece.startMs, endMs: piece.endMs, speakerId, text }
+    if (removed) onDropped?.({ ...segment, text: removed, reason: 'repetition' })
+
+    const logprob = piece.avgLogprob
+    const reason: DropReason | undefined =
+      textDropReason(text) ?? (logprob !== undefined && logprob < MIN_AVG_LOGPROB ? 'low-confidence' : undefined)
+    if (reason === undefined) return [segment]
+
+    onDropped?.({ ...segment, reason, ...(logprob === undefined ? {} : { avgLogprob: logprob }) })
+    return []
+  })
+
+  const { kept, dropped } = dropRepeatedSegments(segments)
+  for (const segment of dropped) onDropped?.({ ...segment, reason: 'repetition' })
+  return kept
 }

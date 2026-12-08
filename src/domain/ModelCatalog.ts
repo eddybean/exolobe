@@ -19,12 +19,11 @@ export type ManagedAssetId =
   | 'diarization-segmentation'
   | 'diarization-embedding'
   | 'search-model'
-  | 'haas-encoder'
-  | 'haas-encoder-data'
-  | 'haas-decoder'
-  | 'haas-joiner'
-  | 'haas-tokens'
-  | 'haas-vad'
+  | 'cohere-2b'
+  | 'cohere-nano'
+
+/** `core-ml` は Core ML（macOS）、`crispasr` は同梱の CrispASR（今は macOS だけに同梱する、ADR-051）。 */
+export type AssetRequirement = 'core-ml' | 'crispasr'
 
 export interface ManagedAsset {
   readonly id: ManagedAssetId
@@ -40,7 +39,7 @@ export interface ManagedAsset {
   /** 無くても録音・文字起こし・要約は動くか。 */
   readonly optional: boolean
   /** 使える環境が限られるもの。満たさない環境では一覧に出さず、取得もさせない（ADR-048）。 */
-  readonly requires?: 'core-ml'
+  readonly requires?: AssetRequirement
   /** 取得できたパスを設定のどこに書き込むか。 */
   applyTo(path: string): SettingsPatch
 }
@@ -142,70 +141,31 @@ export const MANAGED_ASSETS: readonly ManagedAsset[] = [
     applyTo: (path) => ({ search: { modelPath: path } })
   },
   /**
-   * Haas-ja-v1.0 を文字起こしの別の選択肢にする（ADR-049）。
+   * Cohere Transcribe 2.0 を文字起こしの別の選択肢にする（ADR-051）。
    *
-   * 公式の重み（.nemo）は NVIDIA GPU と Triton が要り macOS で動かないので、sherpa-onnx の
-   * `nemo_transducer` で読める有志の量子化版を使う（Apache-2.0。CER は元の重みと差が無いと報告されている）。
-   * encoder.quantized.onnx は重みを隣の encoder.data から相対名で読むため、同じディレクトリに元の名前で置く。
+   * 公式は safetensors（transformers）だけなので、同梱の CrispASR が読める有志の GGUF 変換を使う（Apache-2.0）。
+   * 量子化は Q8_0。nano の Q4_K は変換元の評価で完全一致が 55/58 から 31/58 に落ちており、2B も Q8_0 で揃える。
+   * 2B と nano は片方だけで動くので、別々のパッケージにする。
    */
   {
-    id: 'haas-encoder',
-    url: 'https://huggingface.co/oboroge0/Haas-ja-v1.0-onnx-quantized/resolve/7f5ab0a4b1bf39db78afd6691eeecbc4f9d42e39/encoder.quantized.onnx',
-    fileName: 'haas-ja-v1.0/encoder.quantized.onnx',
-    bytes: 42_261_252,
-    sha256: 'aba291d61d3d594bc6fb8c7f90acbd980e7bc7bf6b7caaf3965ddc25e6f42fac',
+    id: 'cohere-2b',
+    url: 'https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/2965d8452a2b9f951439f66bc287ec469a4118af/cohere-transcribe-2-q8_0.gguf',
+    fileName: 'cohere-transcribe-2-q8_0.gguf',
+    bytes: 2_313_732_064,
+    sha256: '4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820',
+    requires: 'crispasr',
     optional: true,
-    applyTo: (path) => ({ transcription: { haasEncoderPath: path } })
+    applyTo: (path) => ({ transcription: { cohereModelPath: path } })
   },
   {
-    id: 'haas-encoder-data',
-    url: 'https://huggingface.co/oboroge0/Haas-ja-v1.0-onnx-quantized/resolve/7f5ab0a4b1bf39db78afd6691eeecbc4f9d42e39/encoder.data',
-    fileName: 'haas-ja-v1.0/encoder.data',
-    bytes: 410_744_064,
-    sha256: '30befbf6aeb75383e6551f5e58de53efdb76972ddc7d0f76070c517899873586',
+    id: 'cohere-nano',
+    url: 'https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/9a191d6b52e9f34aeb69411cb801c0ec4931f857/cohere-transcribe-2-nano-q8_0.gguf',
+    fileName: 'cohere-transcribe-2-nano-q8_0.gguf',
+    bytes: 504_498_240,
+    sha256: '190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037',
+    requires: 'crispasr',
     optional: true,
-    // encoder が自分で読むので、設定に書く項目が無い。
-    applyTo: () => ({})
-  },
-  {
-    id: 'haas-decoder',
-    url: 'https://huggingface.co/oboroge0/Haas-ja-v1.0-onnx-quantized/resolve/7f5ab0a4b1bf39db78afd6691eeecbc4f9d42e39/decoder.onnx',
-    fileName: 'haas-ja-v1.0/decoder.onnx',
-    bytes: 15_661_602,
-    sha256: '2947cb5512699cbba753fe45fe221428aadaa9856597debbb7aabe19cc253622',
-    optional: true,
-    applyTo: (path) => ({ transcription: { haasDecoderPath: path } })
-  },
-  {
-    id: 'haas-joiner',
-    url: 'https://huggingface.co/oboroge0/Haas-ja-v1.0-onnx-quantized/resolve/7f5ab0a4b1bf39db78afd6691eeecbc4f9d42e39/joiner.onnx',
-    fileName: 'haas-ja-v1.0/joiner.onnx',
-    bytes: 12_158_641,
-    sha256: '8a68320e750890ff9e944a794b41ae1c42c6f439ac4c273503458a6b42adc12d',
-    optional: true,
-    applyTo: (path) => ({ transcription: { haasJoinerPath: path } })
-  },
-  {
-    id: 'haas-tokens',
-    url: 'https://huggingface.co/oboroge0/Haas-ja-v1.0-onnx-quantized/resolve/7f5ab0a4b1bf39db78afd6691eeecbc4f9d42e39/tokens.txt',
-    fileName: 'haas-ja-v1.0/tokens.txt',
-    bytes: 28_704,
-    sha256: 'ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84',
-    optional: true,
-    applyTo: (path) => ({ transcription: { haasTokensPath: path } })
-  },
-  /**
-   * sherpa-onnx の VAD は ONNX 形式の Silero を読む。whisper 用の ggml 形式（vad-model）は使えない。
-   * Haas は無音や BGM から文を作りうるので、Haas と組でしか取得させない。
-   */
-  {
-    id: 'haas-vad',
-    url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx',
-    fileName: 'silero_vad.onnx',
-    bytes: 643_854,
-    sha256: '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6',
-    optional: true,
-    applyTo: (path) => ({ transcription: { haasVadModelPath: path } })
+    applyTo: (path) => ({ transcription: { cohereNanoModelPath: path } })
   }
 ]
 
@@ -254,14 +214,7 @@ const bundle = (id: string, ids: readonly ManagedAssetId[]): ModelPackage => {
   }
 }
 
-/**
- * Haas の 5 ファイルと VAD をまとめる理由も同じ。どれが欠けても認識器が作れず、
- * VAD 無しで動かすと無音や BGM から文が生まれる（ADR-049）。
- */
-const BUNDLES: readonly ModelPackage[] = [
-  bundle('diarization', ['diarization-segmentation', 'diarization-embedding']),
-  bundle('haas-ja', ['haas-encoder', 'haas-encoder-data', 'haas-decoder', 'haas-joiner', 'haas-tokens', 'haas-vad'])
-]
+const BUNDLES: readonly ModelPackage[] = [bundle('diarization', ['diarization-segmentation', 'diarization-embedding'])]
 
 /** 束ねたパッケージは、先頭のファイルがあった位置に置く（一覧の並びを変えない）。 */
 export const MODEL_PACKAGES: readonly ModelPackage[] = MANAGED_ASSETS.flatMap((asset): ModelPackage[] => {
@@ -273,11 +226,48 @@ export const MODEL_PACKAGES: readonly ModelPackage[] = MANAGED_ASSETS.flatMap((a
 /** 実行している環境で使えるもの。domain は OS を知らないので、結線が環境の能力として渡す。 */
 export interface ModelCapabilities {
   readonly coreMl: boolean
+  readonly crispAsr: boolean
 }
 
-/** この環境で取得・管理できるパッケージ。Core ML の無い Windows では Core ML のエンコーダを外す。 */
+const satisfies = (requirement: AssetRequirement | undefined, capabilities: ModelCapabilities): boolean => {
+  switch (requirement) {
+    case undefined:
+      return true
+    case 'core-ml':
+      return capabilities.coreMl
+    case 'crispasr':
+      return capabilities.crispAsr
+  }
+}
+
+/**
+ * この環境で取得・管理できるパッケージ。Windows では Core ML のエンコーダと、
+ * CrispASR で動かす Cohere を外す。
+ */
 export const modelPackagesFor = (capabilities: ModelCapabilities): ModelPackage[] =>
-  MODEL_PACKAGES.filter((pkg) => pkg.assets.every((asset) => asset.requires !== 'core-ml' || capabilities.coreMl))
+  MODEL_PACKAGES.filter((pkg) => pkg.assets.every((asset) => satisfies(asset.requires, capabilities)))
+
+/**
+ * カタログから外した配布物。端末に残ったファイルを起動時に片付ける（ADR-051）。
+ *
+ * カタログに無いファイルは画面に出ないので、利用者は消す手段を失う。モデルは取り直せる
+ * キャッシュなので、黙って消してよい。`id` は installed.json の記録、`fileName` は
+ * models ディレクトリ直下の名前（ファイルかディレクトリ）。
+ */
+export interface RetiredAsset {
+  readonly id: string
+  readonly fileName: string
+}
+
+/** Haas-ja-v1.0（ADR-049）。モデルの 5 ファイルは 1 つのディレクトリに、VAD はその外に置いていた。 */
+export const RETIRED_ASSETS: readonly RetiredAsset[] = [
+  { id: 'haas-encoder', fileName: 'haas-ja-v1.0' },
+  { id: 'haas-encoder-data', fileName: 'haas-ja-v1.0' },
+  { id: 'haas-decoder', fileName: 'haas-ja-v1.0' },
+  { id: 'haas-joiner', fileName: 'haas-ja-v1.0' },
+  { id: 'haas-tokens', fileName: 'haas-ja-v1.0' },
+  { id: 'haas-vad', fileName: 'silero_vad.onnx' }
+]
 
 export const findPackage = (id: string): ModelPackage | undefined => MODEL_PACKAGES.find((pkg) => pkg.id === id)
 

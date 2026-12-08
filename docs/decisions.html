@@ -81,8 +81,9 @@
             <tr><td><a href="#adr-046">ADR-046</a></td><td>要約のモデルに Apple Intelligence を選べる</td><td>既定は Gemma のまま。macOS 27 以降で、精度が劣ることを見せたうえで選んだ人だけが使う。分割・統合は共用し、同梱の <code>applelm</code> が 1 回ずつ応答する</td></tr>
             <tr><td><a href="#adr-047">ADR-047</a></td><td>要約プロンプトの既定とカスタム</td><td>既定を使うかカスタムを使うかを <code>promptMode</code> で持ち、既定は全文を保存せず編集もさせない。アプリの更新で既定が変われば、触っていない人にはそのまま届く</td></tr>
             <tr><td><a href="#adr-048">ADR-048</a></td><td>Windows 対応</td><td>OS ごとに別のインストーラを作り、違いは結線（container）で実装を選んで吸収する。音声の変換は Media Foundation、補助プログラムは Rust。最初の版は x64・署名なし・カレンダー連携なし</td></tr>
-            <tr><td><a href="#adr-049">ADR-049</a></td><td>文字起こしのエンジンに Haas-ja-v1.0 を選べる</td><td>既定は whisper のまま。有志の量子化版を sherpa-onnx-node で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語のときだけ使う</td></tr>
+            <tr><td><a href="#adr-049">ADR-049</a></td><td>文字起こしのエンジンに Haas-ja-v1.0 を選べる（<a href="#adr-051">ADR-051</a> で廃止）</td><td>既定は whisper のまま。有志の量子化版を sherpa-onnx-node で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語のときだけ使う</td></tr>
             <tr><td><a href="#adr-050">ADR-050</a></td><td>録音中のアシスト</td><td>設定で有効にしたときだけ、録音中に SpeechAnalyzer で 2 トラックの字幕を出し、過去の会議の箇所・見出し・要約と ToDo の候補を示す。字幕は保存せず、書き込みは利用者の操作のときだけ。macOS のみのリサーチプレビュー</td></tr>
+            <tr><td><a href="#adr-051">ADR-051</a></td><td>文字起こしのエンジンに Cohere Transcribe 2.0 を選べる</td><td>既定は whisper のまま。2B と nano の GGUF を同梱の CrispASR（Metal）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使い、macOS のみ。Haas-ja-v1.0 は外す</td></tr>
           </tbody>
         </table>
       </div>
@@ -4521,6 +4522,10 @@
           <span class="adr__id">ADR-049</span>
           <p class="adr__title">文字起こしのエンジンに Haas-ja-v1.0 を選べるようにする。既定は whisper のまま。有志の量子化版を sherpa-onnx-node で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語のときだけ使う</p>
         </div>
+        <p>
+          （2026-12 追記）<a href="#adr-051">ADR-051</a> で廃止しました。文字起こしのエンジンは Cohere Transcribe 2.0 に置き換え、設定に残った Haas は whisper と読み替えます。
+          以下は当時の判断の記録です。
+        </p>
 
         <h4>背景</h4>
         <p>
@@ -4800,6 +4805,121 @@
         </ul>
       </div>
 
+      <h2 id="adr-051">ADR-051 文字起こしのエンジンに Cohere Transcribe 2.0 を選べる（2026-12）</h2>
+      <div class="adr">
+        <div class="adr__head">
+          <span class="adr__id">ADR-051</span>
+          <p class="adr__title">文字起こしのエンジンに Cohere Transcribe 2.0（2B と nano）を選べるようにする。既定は whisper のまま。GGUF 版を同梱の CrispASR（Metal）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使い、macOS のみ。Haas-ja-v1.0（<a href="#adr-049">ADR-049</a>）は外す</p>
+        </div>
+
+        <h4>背景</h4>
+        <p>
+          Cohere Transcribe 2.0（CohereLabs、Apache-2.0）は日本語と英語を含む多言語の音声認識モデルで、2B と、端末向けの nano（約 0.5B）がある。
+          公式の重みは PyTorch（transformers）向けで、Node から直接は動かせない。有志（cstr）が GGUF に変換し、whisper.cpp の派生の
+          CrispASR（MIT）が <code>cohere_v2</code> として読める。CrispASR は Metal で動き、Silero VAD（whisper と同じ ggml 形式）での区切りと、
+          JSON にトークンの確率と語の時刻を出す CLI を持つ。
+        </p>
+        <p>
+          公開コーパスの人の声（FLEURS / Common Voice 8 / ReazonSpeech の各 100 発話、M4 16GB、Q8_0 の GGUF）で、whisper（large-v3-turbo + VAD）と比べた。
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>エンジン</th><th>FLEURS</th><th>CV8</th><th>ReazonSpeech</th><th>whisper との差（300 発話の全体 CER、95% 区間）</th></tr></thead>
+            <tbody>
+              <tr><td>whisper（VAD 有り）</td><td>5.8%</td><td>10.0%</td><td>12.5%</td><td>—</td></tr>
+              <tr><td>Cohere 2B</td><td>3.5%</td><td>7.7%</td><td>10.6%</td><td>−2.2pt [−3.1, −1.3]（Wilcoxon p &lt; 0.0001）</td></tr>
+              <tr><td>Cohere nano</td><td>4.8%</td><td>9.0%</td><td>12.5%</td><td>−0.7pt [−1.8, +0.3]（区間が 0 をまたぐ）</td></tr>
+              <tr><td>Haas-ja-v1.0</td><td>4.7%</td><td>1.2%</td><td>4.3%</td><td>2B の方が FLEURS で −1.2pt、全体では +2.4pt（CV8 と ReazonSpeech は学習データの重なりを疑う）</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          雑音・BGM・打鍵を挟んだ約 10 分の長尺でも、作り話はどのエンジンも 0 字だった。2B は FLEURS で whisper より良く（2.7% と 4.6%）、ReazonSpeech でも少し良い（15.6% と 17.9%）が、
+          CV8 では少し悪い（11.2% と 9.7%）。nano は ReazonSpeech の長尺で取りこぼしが多かった（22.5%、20 発話のうち 6 件）。アプリの評価（合成音声）では
+          2B は whisper と同等で、相づちの多い会話でよく（CER 0.074 と 0.135）、発言が重なる会話で 1 件多く取りこぼした（8 件と 7 件）。
+          速さは約 10 分の音声で 2B が 7〜10 秒、nano が 4〜5 秒、whisper が 6〜12 秒。2B の RSS は実測で約 2.3GB だった。
+        </p>
+        <p>
+          Haas は使ってみると期待ほどでなく、変換版を sherpa-onnx の内部の挙動に頼って動かしていた（<a href="#adr-049">ADR-049</a>）。
+          エンジンが 3 つになると設定・モデル・変換器の組み合わせが増えるので、精度で並ぶ Cohere に置き換える。
+        </p>
+
+        <h4>決定</h4>
+        <ul>
+          <li>
+            <strong>CrispASR の CLI（<code>crispasr</code>）を whisper-cli と同じく同梱し、1 トラックに 1 回起動して JSON を読む。</strong>
+            版はタグとコミットで固定し（<code>scripts/build-crispasr.sh</code>）、Metal のシェーダを埋め込んだ単体のバイナリにする。
+            whisper-cli と同じく、ネイティブのクラッシュも巨大なメモリも子プロセスに閉じる。
+          </li>
+          <li>
+            <strong>2B と nano の両方を任意のモデル（Q8_0 の GGUF、2.3GB と 0.5GB）にする。</strong>nano は精度で whisper とほぼ並び、半分以下の時間で終わる。
+            速さを取りたい人の選択肢として残す。URL は Hugging Face のコミットで固定し、sha256 と一緒に持つ（<a href="#adr-039">ADR-039</a>）。
+          </li>
+          <li>
+            <strong>VAD は設定に関わらず常に掛ける。</strong>whisper の VAD のモデル（<code>ggml-silero-v5.1.2.bin</code>）をそのまま使う。無音や BGM を渡さず、区間ごとに起こすので長い録音でもメモリが伸びない。
+          </li>
+          <li>
+            <strong>区間を文に分け、whisper と同じ関門に掛ける。</strong>1 つの区間に複数の文が入る（実測で 45 秒の区間があった）ので、文末の記号と 0.6 秒以上の語の間で分ける。
+            本文と確率はトークンから、時刻は語から取る（語は句読点と byte fallback の字を持たず、トークンは時刻を持たない）。字の対応が半分に満たなければ、時刻を当て推量で付けず区間ごと返す。
+            繰り返し・定型句の関門は共用し、確信度の下限は whisper と同じ平均対数確率 −1 を暫定で使う。
+          </li>
+          <li>
+            <strong>会議の言語が <code>ja</code> か <code>en</code> のときだけ使う。</strong><code>auto</code> とそれ以外の言語は whisper で起こす（評価したのは日本語だけで、Cohere での言語の判定は確かめていない）。
+            設定画面には、選んでいる間ずっと、用語集が効かないこと・VAD を常に使うことと、今の言語では whisper が使われることを出す。
+          </li>
+          <li><strong>既定は whisper のまま。macOS だけで選べる。</strong>Windows 向けの CrispASR（Vulkan）は確かめていない。</li>
+          <li>
+            <strong>Haas を外す。設定に残った <code>haas-ja</code> は読み込み時に whisper と読み替え、取得済みのモデルは起動時に消す。</strong>
+            設定の検査は保存のたびに全体を見るので、読み替えないと何も保存できなくなる。読み替えるのはこの廃止した値だけで、知らない値はそのまま残す（<a href="#adr-035">ADR-035</a>）。
+            モデルの置き場所は再取得できるキャッシュなので（データの置き場所）、消しても利用者のデータは失われない。
+          </li>
+        </ul>
+
+        <h4>選択肢</h4>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>論点</th><th>案</th><th>判定</th><th>理由</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>動かし方</td>
+                <td>公式の重みを transformers（Python）で動かす</td>
+                <td>不採用</td>
+                <td>Python と PyTorch の同梱が要り、配布物が大きくなる</td>
+              </tr>
+              <tr>
+                <td>モデル</td>
+                <td>2B だけ</td>
+                <td>不採用</td>
+                <td>nano は 2B の約 3 倍速く、whisper と精度で並ぶ。速さを取りたい人の選択肢になる</td>
+              </tr>
+              <tr>
+                <td>Haas</td>
+                <td>Cohere と並べて残す</td>
+                <td>不採用</td>
+                <td>ReazonSpeech の数字は良いが学習データの重なりを疑い、実際の会議では期待ほどでなかった。sherpa-onnx-node を上げるたびに確かめる手間と、設定の組み合わせが増える</td>
+              </tr>
+              <tr>
+                <td>文の分け方</td>
+                <td>CrispASR の <code>-sp</code>（区間を文で分ける）</td>
+                <td>不採用</td>
+                <td>v0.8.57 の Cohere の出力では区間が分かれなかった</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>残した判断</h4>
+        <ul>
+          <li>確信度の下限 −1 は whisper の値を借りた暫定の値。実際の会議で <code>OMR_LOG_DROPPED_SEGMENTS=1</code> で落とした文を見て、Cohere の分布で決め直す。</li>
+          <li>メモリの見積もり（<a href="#adr-024">ADR-024</a>）は whisper と同じ式に GGUF の大きさを入れている。2B は約 4GB と見積もり、実測（約 2.3GB）より大きめ。</li>
+          <li>crispasr（v0.8.57）は、VAD が発話を 1 件も拾わないと JSON を書かずに正常終了する。ミュートしたマイクのトラックで普通に起きるので、
+            JSON が無いことを「発話 0 件」として扱う。また VAD のモデルを読めないと、警告だけ出して固定長の区切りに切り替える
+            （完全な無音のファイルから「なるほどね。」を作った。平均対数確率 −1.25 で関門に落ちた）。アプリはファイルがあることを確かめてから渡す。</li>
+          <li>同梱の crispasr は約 30MB で、配布物がその分大きくなる。CrispASR は作者が 1 人の派生なので、版を上げるときは公開コーパスで前後を比べる。</li>
+          <li>アプリの評価（<code>npm run eval:transcription</code>）は crispasr とモデルがあれば Cohere の 2 行も測る（無ければ飛ばす）。基準の <code>baseline.json</code> には whisper の行だけを持つ。</li>
+        </ul>
+      </div>
+
       <h2>今後見直す可能性がある判断</h2>
       <div class="table-wrap">
         <table>
@@ -4946,11 +5066,11 @@
               <td>ARM64 の Windows の利用者が出たとき。SmartScreen の警告で配布に困ったとき。Vulkan で速さが足りないと分かったとき</td>
             </tr>
             <tr>
-              <td><a href="#adr-049">ADR-049</a> Haas は有志の変換版を sherpa-onnx-node で動かす</td>
-              <td>sherpa-onnx-node を上げて変換版が読めなくなったとき。公式が ONNX や macOS で動く形を出したとき。speech.cpp がトークンの確信度を出すようになったとき、または速さが足りず speech.cpp（Metal）に移す価値が出たとき（2026-11 の比較では精度は同じで、速さは約 2 倍）</td>
+              <td><a href="#adr-051">ADR-051</a> Cohere は CrispASR の CLI で動かす</td>
+              <td>CrispASR の版を上げるとき（公開コーパスで前後を比べる）。公式や sherpa-onnx が Node から直接使える形を出したとき。Windows でも使いたいという要求が出たとき（CrispASR の Vulkan 版を確かめる）</td>
             </tr>
             <tr>
-              <td><a href="#adr-049">ADR-049</a> Haas の確信度の下限 -1 と定型句「む」「むぅ」</td>
+              <td><a href="#adr-051">ADR-051</a> Cohere の確信度の下限 −1（whisper の値を借りた暫定）</td>
               <td>実録音の計測モードで、本物の発言が落ちている、または作り話が残っていると分かったとき</td>
             </tr>
             <tr>

@@ -8,7 +8,9 @@ import {
   appearanceOf,
   summarizationProviderOf,
   transcriptionEngineOf,
+  transcriptionModelPathOf,
   transcriptionProviderOf,
+  withRetiredTranscriptionProvider,
   updateCheckIntervalOf,
   customSummaryPromptSeed,
   isDefaultSummaryPrompt,
@@ -441,15 +443,12 @@ describe('settingsSummaryPrompt', () => {
 })
 
 describe('文字起こしのエンジン', () => {
-  it('既定は whisper.cpp で、Haas のモデルは未取得', () => {
+  it('既定は whisper.cpp で、Cohere のモデルは未取得', () => {
     const { transcription } = defaultSettings('ja')
 
     expect(transcription.provider).toBe('whisper-cpp')
-    expect(transcription.haasEncoderPath).toBe('')
-    expect(transcription.haasDecoderPath).toBe('')
-    expect(transcription.haasJoinerPath).toBe('')
-    expect(transcription.haasTokensPath).toBe('')
-    expect(transcription.haasVadModelPath).toBe('')
+    expect(transcription.cohereModelPath).toBe('')
+    expect(transcription.cohereNanoModelPath).toBe('')
   })
 
   it('未知の値は保存前に弾く', () => {
@@ -462,21 +461,55 @@ describe('文字起こしのエンジン', () => {
 
   it('読み込んだ値が未知なら whisper.cpp として扱う', () => {
     const unknown = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'cloud' as never } })
-    const haas = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'haas-ja' } })
+    const cohere = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'cohere-2b' } })
 
     expect(transcriptionProviderOf(unknown)).toBe('whisper-cpp')
-    expect(transcriptionProviderOf(haas)).toBe('haas-ja')
+    expect(transcriptionProviderOf(cohere)).toBe('cohere-2b')
   })
 
-  it('Haas は日本語専用なので、会議の言語が日本語と決まっているときだけ使う', () => {
-    const haas = (language: string) =>
-      mergeSettings(defaultSettings('ja'), { transcription: { provider: 'haas-ja', language } })
+  it('Cohere は会議の言語が日本語か英語と決まっているときだけ使う', () => {
+    const cohere = (provider: 'cohere-2b' | 'cohere-nano', language: string) =>
+      mergeSettings(defaultSettings('ja'), { transcription: { provider, language } })
 
-    expect(transcriptionEngineOf(haas('ja'))).toBe('haas-ja')
-    expect(transcriptionEngineOf(haas('en'))).toBe('whisper-cpp')
-    // auto は録音ごとに言語を判定する。日本語の UI でも英語の会議はありうる。
-    expect(transcriptionEngineOf(haas('auto'))).toBe('whisper-cpp')
-    expect(transcriptionEngineOf(defaultSettings('ja'))).toBe('whisper-cpp')
+    const mac = { cohere: true }
+
+    expect(transcriptionEngineOf(cohere('cohere-2b', 'ja'), mac)).toBe('cohere-2b')
+    expect(transcriptionEngineOf(cohere('cohere-nano', 'en'), mac)).toBe('cohere-nano')
+    // auto は録音ごとに言語を判定する。Cohere は短い発話での判定が弱いので whisper に任せる。
+    expect(transcriptionEngineOf(cohere('cohere-2b', 'auto'), mac)).toBe('whisper-cpp')
+    expect(transcriptionEngineOf(defaultSettings('ja'), mac)).toBe('whisper-cpp')
+  })
+
+  it('Cohere を動かせない環境（Windows）では、Cohere を選んだ設定でも whisper.cpp で起こす', () => {
+    // macOS から持ち込んだ設定でも、同梱の crispasr が無い所で起動させない（ADR-051）。
+    const carried = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'cohere-2b', language: 'ja' } })
+
+    expect(transcriptionEngineOf(carried, { cohere: false })).toBe('whisper-cpp')
+  })
+
+  it('エンジンごとに読み込むモデルのパスを引く', () => {
+    const settings = mergeSettings(defaultSettings('ja'), {
+      transcription: { modelPath: '/w.bin', cohereModelPath: '/c.gguf', cohereNanoModelPath: '/n.gguf' }
+    })
+
+    expect(transcriptionModelPathOf(settings.transcription, 'whisper-cpp')).toBe('/w.bin')
+    expect(transcriptionModelPathOf(settings.transcription, 'cohere-2b')).toBe('/c.gguf')
+    expect(transcriptionModelPathOf(settings.transcription, 'cohere-nano')).toBe('/n.gguf')
+  })
+
+  it('廃止した Haas を選んでいた設定は whisper.cpp に読み替え、ほかの設定の保存を妨げない', () => {
+    const stored = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'haas-ja' as never } })
+
+    const read = withRetiredTranscriptionProvider(stored)
+
+    expect(read.transcription.provider).toBe('whisper-cpp')
+    expect(validateSettings(read)).toEqual([])
+  })
+
+  it('知らない値（新しい版が足したもの）は読み替えない', () => {
+    const stored = mergeSettings(defaultSettings('ja'), { transcription: { provider: 'cloud' as never } })
+
+    expect(withRetiredTranscriptionProvider(stored)).toBe(stored)
   })
 })
 

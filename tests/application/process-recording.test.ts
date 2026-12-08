@@ -39,7 +39,7 @@ const tracks = {
 
 const build = async (
   settingsPatch: SettingsPatch = {},
-  options: { durationMs?: number; fallbackLanguage?: MeetingLanguage } = {}
+  options: { durationMs?: number; fallbackLanguage?: MeetingLanguage; cohere?: boolean } = {}
 ) => {
   const repository = new FakeRecordingRepository()
   const artifacts = new FakeArtifactStore()
@@ -82,7 +82,8 @@ const build = async (
     encoder,
     progress,
     system,
-    fallbackLanguage: options.fallbackLanguage ?? 'ja'
+    fallbackLanguage: options.fallbackLanguage ?? 'ja',
+    transcriptionCapabilities: { cohere: options.cohere ?? true }
   }
 
   return { ...deps, recording, process: new ProcessRecording(deps) }
@@ -541,6 +542,7 @@ describe('ProcessRecording — 処理中の利用者の編集', () => {
       ctx,
       process: new ProcessRecording({
         fallbackLanguage: 'ja',
+        transcriptionCapabilities: { cohere: true },
         settings: ctx.settings,
         repository: ctx.repository,
         artifacts: ctx.artifacts,
@@ -633,32 +635,28 @@ describe('ProcessRecording — メモリガード', () => {
     expect(result.steps.summarize.status).toBe('done')
   })
 
-  it('Haas で文字起こしするなら、whisper のモデルではなく Haas の大きさで見積もる', async () => {
+  it('Cohere で文字起こしするなら、whisper のモデルではなく選んだ Cohere の大きさで見積もる', async () => {
     const whisperPath = '/models/whisper.bin'
-    const haas = {
-      haasEncoderPath: '/models/haas/encoder.quantized.onnx',
-      provider: 'haas-ja' as const,
+    const cohere = {
+      modelPath: whisperPath,
+      cohereModelPath: '/models/cohere-2b.gguf',
+      cohereNanoModelPath: '/models/cohere-nano.gguf',
       language: 'ja'
     }
-    const ctx = await build({ transcription: { modelPath: whisperPath, ...haas } })
-    // whisper のモデルで見積もると 5GB 近くになり止まる大きさ。Haas は 1GB 余りで足りる。
-    ctx.system.sizes.set(whisperPath, 3 * GB)
-    ctx.system.snapshot = { totalBytes: 16 * GB, availableBytes: 2.5 * GB }
+    const run = async (provider: 'cohere-2b' | 'cohere-nano', options: { cohere?: boolean } = {}) => {
+      const ctx = await build({ transcription: { ...cohere, provider } }, options)
+      ctx.system.sizes.set(whisperPath, 0.5 * GB)
+      ctx.system.sizes.set(cohere.cohereModelPath, 2.3 * GB)
+      ctx.system.sizes.set(cohere.cohereNanoModelPath, 0.5 * GB)
+      // whisper（0.5GB）や nano なら 1.25GB で足り、2B は 4GB 近くを見込むので止まる空き。
+      ctx.system.snapshot = { totalBytes: 16 * GB, availableBytes: 2 * GB }
+      return (await ctx.process.execute({ recordingId: 'rec-1' })).steps.transcribe
+    }
 
-    const result = await ctx.process.execute({ recordingId: 'rec-1' })
-
-    expect(result.steps.transcribe.status).toBe('done')
-  })
-
-  it('Haas でも空きが足りなければ文字起こしを止める', async () => {
-    const ctx = await build({
-      transcription: { haasEncoderPath: '/models/haas/encoder.quantized.onnx', provider: 'haas-ja', language: 'ja' }
-    })
-    ctx.system.snapshot = { totalBytes: 16 * GB, availableBytes: 0.5 * GB }
-
-    const result = await ctx.process.execute({ recordingId: 'rec-1' })
-
-    expect(result.steps.transcribe.reason).toMatchObject({ code: 'insufficientMemory', task: 'transcribe' })
+    expect((await run('cohere-2b')).reason).toMatchObject({ code: 'insufficientMemory', task: 'transcribe' })
+    expect((await run('cohere-nano')).status).toBe('done')
+    // Cohere を動かせない環境（Windows）では whisper で起こすので、whisper の大きさで見積もる。
+    expect((await run('cohere-2b', { cohere: false })).status).toBe('done')
   })
 
   it('メモリ保護がオフなら空きが少なくても実行する', async () => {

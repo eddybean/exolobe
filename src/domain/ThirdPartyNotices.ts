@@ -21,14 +21,15 @@ export type NoticeNoteId =
   | 'includedInElectron'
   | 'renderingUi'
   | 'bundledWhisperCli'
+  | 'bundledCrispAsr'
   | 'includedInNodeLlamaCpp'
-  | 'linkedIntoWhisperAndLlama'
+  | 'linkedIntoGgmlTools'
   | 'speakerIdentification'
   | 'includedInSherpaOnnx'
   | 'systemAudioNoCopyright'
   | 'ggmlConversionByWhisperCpp'
   | 'onnxConversionBySherpa'
-  | 'onnxConversionByOboroge0'
+  | 'ggufConversionByCstr'
   | 'ggufConversionByGgmlOrg'
 
 export interface ThirdPartyNotice {
@@ -86,6 +87,14 @@ const BUNDLED: readonly ThirdPartyNotice[] = [
     noteId: 'bundledWhisperCli'
   },
   {
+    name: 'CrispASR',
+    license: 'MIT',
+    url: 'https://github.com/CrispStrobe/CrispASR',
+    // LICENSE に並ぶ 2 行をそのまま写す（VAD の後処理が Silero 由来）。
+    copyright: 'Copyright (c) 2023-2026 The ggml authors\nCopyright (c) 2020-present Silero Team',
+    noteId: 'bundledCrispAsr'
+  },
+  {
     name: 'llama.cpp',
     license: 'MIT',
     url: 'https://github.com/ggml-org/llama.cpp',
@@ -97,7 +106,7 @@ const BUNDLED: readonly ThirdPartyNotice[] = [
     license: 'MIT',
     url: 'https://github.com/ggml-org/ggml',
     copyright: 'Copyright (c) 2023-2026 The ggml authors',
-    noteId: 'linkedIntoWhisperAndLlama'
+    noteId: 'linkedIntoGgmlTools'
   },
   {
     name: 'node-llama-cpp',
@@ -150,14 +159,14 @@ const MODELS: readonly ThirdPartyNotice[] = [
     license: 'MIT',
     url: 'https://github.com/snakers4/silero-vad',
     copyright: 'Copyright (c) 2020-present Silero Team',
-    assetIds: ['vad-model', 'haas-vad']
+    assetIds: ['vad-model']
   },
   {
-    name: 'Haas-ja-v1.0',
+    name: 'Cohere Transcribe 2.0',
     license: 'Apache-2.0',
-    url: 'https://huggingface.co/third-intelligence/Haas-ja-v1.0',
-    noteId: 'onnxConversionByOboroge0',
-    assetIds: ['haas-encoder', 'haas-encoder-data', 'haas-decoder', 'haas-joiner', 'haas-tokens']
+    url: 'https://huggingface.co/CohereLabs/cohere-transcribe-2.0',
+    noteId: 'ggufConversionByCstr',
+    assetIds: ['cohere-2b', 'cohere-nano']
   },
   {
     name: 'Gemma',

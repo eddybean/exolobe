@@ -82,7 +82,9 @@ export type ErrorReason =
   | { readonly code: 'wavClosed' }
   | { readonly code: 'encodeFailed'; readonly detail: string }
   | { readonly code: 'transcriptionModelNotConfigured' }
-  | { readonly code: 'haasModelNotConfigured' }
+  | { readonly code: 'cohereModelNotConfigured' }
+  | { readonly code: 'cohereModelLoadFailed' }
+  | { readonly code: 'crispasrNotFound'; readonly binaryPath: string }
   | { readonly code: 'transcriptionOutputUnreadable' }
   | { readonly code: 'whisperNotFound'; readonly binaryPath: string }
   | { readonly code: 'whisperModelLoadFailed' }

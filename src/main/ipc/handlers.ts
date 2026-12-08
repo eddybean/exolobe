@@ -180,6 +180,12 @@ export const registerIpcHandlers = (
     .then(() => send(IPC.recordingsChanged))
     .catch(() => undefined)
 
+  // カタログから外したモデル（Haas-ja-v1.0）が端末に残っていれば片付ける（ADR-051）。
+  // 起動直後はまだパイプラインが動いていないので、読み込み中のファイルを消すことはない。
+  void container.pruneRetiredModels.execute().then((failures) => {
+    for (const { id, error } of failures) console.warn(`[models] could not remove the retired model ${id}:`, error)
+  })
+
   // 画面に渡す録音には、列で順番を待っているステップを重ねる（保存された状態には無い）。
   const recordingDto = (recording: Recording, summaryPreview?: string): RecordingDto =>
     withQueuedSteps(toRecordingDto(recording, summaryPreview), pipeline.queuedSteps(recording.id))

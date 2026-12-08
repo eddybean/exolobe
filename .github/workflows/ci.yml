@@ -134,9 +134,23 @@ jobs:
         run: npm run build:whisper
 
       # 最低対応 OS を上げずにキャッシュへ載ったものが Release まで残らないよう、ここで止める。
-      - name: whisper-cli の最低対応 OS を確認（Release 用）
+      # crispasr（ADR-051）も whisper-cli と同じく、ビルドに時間がかかるので main で作って Release に引かせる。
+      # 版とコミットは build-crispasr.sh が持つので、キーはスクリプトのハッシュで変わる。
+      - name: crispasr のキャッシュを復元（Release 用）
         if: github.event_name == 'push'
-        run: bash scripts/check-min-macos.sh resources/bin/whisper-cli
+        id: crispasr-cache
+        uses: actions/cache@v4
+        with:
+          path: resources/bin/crispasr
+          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.sh', 'scripts/min-macos.sh') }}
+
+      - name: crispasr をビルド（Release 用）
+        if: github.event_name == 'push' && steps.crispasr-cache.outputs.cache-hit != 'true'
+        run: npm run build:crispasr
+
+      - name: whisper-cli と crispasr の最低対応 OS を確認（Release 用）
+        if: github.event_name == 'push'
+        run: bash scripts/check-min-macos.sh resources/bin/whisper-cli resources/bin/crispasr
 
   # Windows 版に向けて、OS に依存しない部分が Windows でも壊れていないことを確かめる（ADR-048）。
   # macOS のコマンドを実際に呼ぶテストは tests/platform.ts の notMacOS で飛ばしている。
