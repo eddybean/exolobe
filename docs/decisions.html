@@ -83,7 +83,7 @@
             <tr><td><a href="#adr-048">ADR-048</a></td><td>Windows 対応</td><td>OS ごとに別のインストーラを作り、違いは結線（container）で実装を選んで吸収する。音声の変換は Media Foundation、補助プログラムは Rust。最初の版は x64・署名なし・カレンダー連携なし</td></tr>
             <tr><td><a href="#adr-049">ADR-049</a></td><td>文字起こしのエンジンに Haas-ja-v1.0 を選べる（<a href="#adr-051">ADR-051</a> で廃止）</td><td>既定は whisper のまま。有志の量子化版を sherpa-onnx-node で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語のときだけ使う</td></tr>
             <tr><td><a href="#adr-050">ADR-050</a></td><td>録音中のアシスト</td><td>設定で有効にしたときだけ、録音中に SpeechAnalyzer で 2 トラックの字幕を出し、過去の会議の箇所・見出し・要約と ToDo の候補を示す。字幕は保存せず、書き込みは利用者の操作のときだけ。macOS のみのリサーチプレビュー</td></tr>
-            <tr><td><a href="#adr-051">ADR-051</a></td><td>文字起こしのエンジンに Cohere Transcribe 2.0 を選べる</td><td>既定は whisper のまま。2B と nano の GGUF を同梱の CrispASR（Metal）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使い、macOS のみ。Haas-ja-v1.0 は外す</td></tr>
+            <tr><td><a href="#adr-051">ADR-051</a></td><td>文字起こしのエンジンに Cohere Transcribe 2.0 を選べる</td><td>既定は whisper のまま。2B と nano の GGUF を同梱の CrispASR（macOS は Metal、Windows は Vulkan と CPU）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使う。Haas-ja-v1.0 は外す</td></tr>
           </tbody>
         </table>
       </div>
@@ -4809,7 +4809,7 @@
       <div class="adr">
         <div class="adr__head">
           <span class="adr__id">ADR-051</span>
-          <p class="adr__title">文字起こしのエンジンに Cohere Transcribe 2.0（2B と nano）を選べるようにする。既定は whisper のまま。GGUF 版を同梱の CrispASR（Metal）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使い、macOS のみ。Haas-ja-v1.0（<a href="#adr-049">ADR-049</a>）は外す</p>
+          <p class="adr__title">文字起こしのエンジンに Cohere Transcribe 2.0（2B と nano）を選べるようにする。既定は whisper のまま。GGUF 版を同梱の CrispASR（macOS は Metal、Windows は Vulkan と CPU）で動かし、VAD で切り出した発話区間だけを認識する。会議の言語が日本語か英語のときだけ使う。Haas-ja-v1.0（<a href="#adr-049">ADR-049</a>）は外す</p>
         </div>
 
         <h4>背景</h4>
@@ -4875,7 +4875,7 @@
             <strong>会議の言語が <code>ja</code> か <code>en</code> のときだけ使う。</strong><code>auto</code> とそれ以外の言語は whisper で起こす（評価したのは日本語だけで、Cohere での言語の判定は確かめていない）。
             設定画面には、選んでいる間ずっと、用語集が効かないこと・VAD を常に使うことと、今の言語では whisper が使われることを出す。
           </li>
-          <li><strong>既定は whisper のまま。macOS だけで選べる。</strong>Windows 向けの CrispASR（Vulkan）は確かめていない。</li>
+          <li><strong>既定は whisper のまま。macOS だけで選べる。</strong>Windows 向けの CrispASR（Vulkan）は確かめていない。（2026-12 追記）Windows でも選べるようにした。下の「Windows でも選べるようにする」を参照。</li>
           <li>
             <strong>Haas を外す。設定に残った <code>haas-ja</code> は読み込み時に whisper と読み替え、取得済みのモデルは起動時に消す。</strong>
             設定の検査は保存のたびに全体を見るので、読み替えないと何も保存できなくなる。読み替えるのはこの廃止した値だけで、知らない値はそのまま残す（<a href="#adr-035">ADR-035</a>）。
@@ -4933,6 +4933,38 @@
           <li>余白の 500ms は合成音声と仮想マイクの録音で決めた値。実際の会議で語頭がまだ削れる、あるいは前の発言の語尾が入り込むようなら見直す。</li>
           <li>同梱の crispasr は約 30MB で、配布物がその分大きくなる。CrispASR は作者が 1 人の派生なので、版を上げるときは公開コーパスで前後を比べる。</li>
           <li>アプリの評価（<code>npm run eval:transcription</code>）は crispasr とモデルがあれば Cohere の 2 行も測る（無ければ飛ばす）。基準の <code>baseline.json</code> には whisper の行だけを持つ。</li>
+        </ul>
+
+        <h4>Windows でも選べるようにする（2026-12 追記）</h4>
+        <p>
+          見直しの条件に挙げた「Windows でも使いたい」に当たったので、CrispASR v0.8.57 を Windows でビルドして確かめた。
+          RTX 5090 の Vulkan と、Vulkan の DLL を除いた CPU だけの両方で、nano と 2B がアプリと同じ引数で動き、
+          日本語の合成音声（約 36 秒）を macOS と同じくほぼ正解どおりに起こした（Vulkan で 2〜3 秒、6 分の音声を 2B で約 8 秒、CPU だけでも nano で約 2 秒）。
+          出力の JSON は <code>\</code> を含むパスも正しくエスケープしていて、<code>parseCrispAsrJson</code> はそのまま使える。
+        </p>
+        <ul>
+          <li>
+            <strong>whisper-cli と同じく、Vulkan と CPU をバックエンドの DLL に分けてビルドする（<a href="#adr-048">ADR-048</a>）。</strong>
+            Vulkan を静的に組み込むと、GPU ドライバの無い機体では crispasr.exe そのものが起動しない。公式の Windows 版のリリース資産は使わず、
+            macOS と同じくコミットを確かめたソースから作る。版とコミットは <code>scripts/build-crispasr.mjs</code> が両方の OS の分を 1 か所で持つ。
+          </li>
+          <li>
+            <strong><code>resources/bin/crispasr/</code> に分けて置く。</strong>crispasr の <code>ggml.dll</code> などは whisper-cli のものと同じ名前で版が違い、
+            同じフォルダに置くとどちらかが相手の DLL を読む。exe は自分のフォルダの DLL を先に読むので、フォルダを分ければ混ざらない。Visual C++ のランタイムもそのフォルダに置く。
+          </li>
+          <li>
+            <strong>v0.8.57 の不具合 2 つは、ビルドの台本で手当てする。</strong>
+            (1) <code>cohere_v2.cpp</code> だけが <code>ggml_backend_is_cpu</code> を直接呼んでいて、DLL に分けた構成ではリンクできない。上流が同じ目的で用意している
+            <code>core_cpu_backend::is_cpu</code> に置き換える（置き換える箇所が無くなったら、上流で直ったので外す）。
+            (2) 引数は UTF-8 に直すのに、ファイルは ANSI の API で開くので、日本語を含むパスを開けない（<code>input file not found</code>）。利用者名が日本語だとモデルの置き場所
+            （<code>%APPDATA%</code>）も当たり、文字起こしそのものができない。プロセスの ANSI コードページを UTF-8 にするマニフェスト（<code>activeCodePage</code>、Windows 10 1903 以降）を
+            リンク時に埋め込み、日本語のモデル・VAD・入力・出力のパスで動くことを確かめた。
+          </li>
+          <li>
+            <strong>OpenMP のランタイム（<code>vcomp140.dll</code>）も同梱する。</strong><code>ggml-cpu-*.dll</code> が読むのに、whisper-cli の同梱物にも入っていなかった。
+            Visual C++ の再頒布パッケージを入れていない機体では CPU のバックエンドを読めないので、whisper-cli と crispasr の両方に置く。
+          </li>
+          <li>Windows の配布物は、crispasr の exe と DLL の分（展開後で約 90MB、うち Vulkan の DLL が約 45MB）大きくなる。</li>
         </ul>
       </div>
 
@@ -5083,7 +5115,7 @@
             </tr>
             <tr>
               <td><a href="#adr-051">ADR-051</a> Cohere は CrispASR の CLI で動かす</td>
-              <td>CrispASR の版を上げるとき（公開コーパスで前後を比べる）。公式や sherpa-onnx が Node から直接使える形を出したとき。Windows でも使いたいという要求が出たとき（CrispASR の Vulkan 版を確かめる）</td>
+              <td>CrispASR の版を上げるとき（公開コーパスで前後を比べ、Windows のビルドの手当て 2 つが要るかも確かめる）。公式や sherpa-onnx が Node から直接使える形を出したとき</td>
             </tr>
             <tr>
               <td><a href="#adr-051">ADR-051</a> Cohere の確信度の下限 −1（whisper の値を借りた暫定）</td>

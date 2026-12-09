@@ -37,6 +37,7 @@ import {
   type TranscriptionSettings
 } from '@domain/Settings'
 import type { Locale } from '@shared/i18n/locale'
+import { platformFeatures, toAppPlatform } from '@shared/platform'
 
 /**
  * パイプライン用の依存を組み立てる。
@@ -74,8 +75,10 @@ export const createPipeline = async (
   })
 }
 
-/** crispasr は macOS にだけ同梱する（ADR-051）。結線の container.ts のモデルの一覧と同じ条件。 */
-const TRANSCRIPTION_CAPABILITIES: TranscriptionCapabilities = { cohere: process.platform === 'darwin' }
+/** crispasr を同梱する OS でだけ Cohere を使う（ADR-051）。設定画面と container.ts のモデルの一覧と同じ条件。 */
+const TRANSCRIPTION_CAPABILITIES: TranscriptionCapabilities = {
+  cohere: platformFeatures(toAppPlatform(process.platform)).cohereTranscription
+}
 
 /**
  * 配布版に同梱したバイナリを探すときの手がかり。ワーカーは electron を持たないので、

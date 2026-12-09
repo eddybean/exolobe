@@ -22,7 +22,7 @@ export type ManagedAssetId =
   | 'cohere-2b'
   | 'cohere-nano'
 
-/** `core-ml` は Core ML（macOS）、`crispasr` は同梱の CrispASR（今は macOS だけに同梱する、ADR-051）。 */
+/** `core-ml` は Core ML（macOS）、`crispasr` は同梱の CrispASR（macOS と Windows に同梱する、ADR-051）。 */
 export type AssetRequirement = 'core-ml' | 'crispasr'
 
 export interface ManagedAsset {
@@ -241,8 +241,8 @@ const satisfies = (requirement: AssetRequirement | undefined, capabilities: Mode
 }
 
 /**
- * この環境で取得・管理できるパッケージ。Windows では Core ML のエンコーダと、
- * CrispASR で動かす Cohere を外す。
+ * この環境で取得・管理できるパッケージ。Windows では Core ML のエンコーダを外す。
+ * CrispASR を同梱しない環境では、それで動かす Cohere も外す。
  */
 export const modelPackagesFor = (capabilities: ModelCapabilities): ModelPackage[] =>
   MODEL_PACKAGES.filter((pkg) => pkg.assets.every((asset) => satisfies(asset.requires, capabilities)))

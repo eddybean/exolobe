@@ -23,7 +23,7 @@ npm run build        # typecheck + electron-vite build
 npm run package      # build + whisper-cli / crispasr / micwatch / calendarevents / applelm / livetranscribe のビルド + electron-builder
 npm run setup        # macOS: whisper-cli を Homebrew で導入し、補助プログラムをビルド / Windows: 道具の有無を確かめる
 npm run build:whisper  # whisper.cpp をビルド（macOS: Metal と Core ML / Windows: Vulkan と CPU、Vulkan SDK が要る）。配布版はこちら
-npm run build:crispasr # crispasr（CrispASR の CLI、Cohere Transcribe の文字起こし、Metal）をビルド。macOS 専用
+npm run build:crispasr # crispasr（CrispASR の CLI、Cohere Transcribe の文字起こし）をビルド（macOS: Metal / Windows: Vulkan と CPU、Vulkan SDK が要る）
 npm run build:micwatch # micwatch をビルド（macOS: Swift の main.swift / Windows: Rust、同じ native/micwatch に同居）
 npm run build:calendarevents # calendarevents（Swift、カレンダー連携）をビルド
 npm run build:applelm # applelm（Swift、Apple Intelligence での要約）をビルド
@@ -189,7 +189,7 @@ IPC ハンドラは `src/main/ipc/handlers.ts`、公開は `src/preload/index.ts
   チャンクの位置と 8 ビット量子化したベクトルだけ。削除済み録音の分は同期時に消える）
 - 設定 → `userData/settings.json`、録音中の中間 WAV と `tracks.json` → `userData/work/`
   （パイプライン完了時に消える）
-- 同梱バイナリ → `resources/bin/`（`whisper-cli` / `crispasr` / `micwatch` / `calendarevents` / `applelm` / `livetranscribe` / `ggml-metal.metal`、Windows は `syscapture.exe` / `audioconv.exe`）。
+- 同梱バイナリ → `resources/bin/`（`whisper-cli` / `crispasr` / `micwatch` / `calendarevents` / `applelm` / `livetranscribe` / `ggml-metal.metal`、Windows は `syscapture.exe` / `audioconv.exe` と、DLL ごと `crispasr/` に分けた `crispasr.exe`）。
   ソースは `native/micwatch/` と `native/calendarevents/` と `native/applelm/` と `native/livetranscribe/`（Swift）、`native/syscapture/` と `native/audioconv/`（Rust）。配置は `scripts/build-*` が行う。パスの解決は
   `resolve*Binary.ts` が開発時とパッケージ時で切り替える（ADR-016）
 
@@ -265,13 +265,16 @@ IPC ハンドラは `src/main/ipc/handlers.ts`、公開は `src/preload/index.ts
   既定の本文は画面で編集させず、既定の文面は `DEFAULT_SUMMARY_PROMPT(_EN)` を書き換えれば全員に届く。
   `isDefaultSummaryPrompt` は `promptMode` を持たない前の設定の読み替えにだけ使う。
 - 文字起こしのエンジンに Cohere Transcribe 2.0（2B / nano）を選べる（ADR-051）が、**既定は whisper のまま**にする。
-  GGUF を同梱の `crispasr`（CrispASR の CLI、Metal）で動かし、**macOS だけ**で選べる（`platformFeatures().cohereTranscription`）。
+  GGUF を同梱の `crispasr`（CrispASR の CLI、macOS は Metal・Windows は Vulkan と CPU）で動かす（`platformFeatures().cohereTranscription`）。
+  Windows の crispasr は ggml の DLL が whisper-cli のものと同名で版が違うので、**`resources/bin/crispasr/` に分けて置く**。
+  v0.8.57 の手当て 2 つ（`cohere_v2.cpp` の CPU 判定の置き換えと、日本語のパスを開くための UTF-8 のコードページのマニフェスト）は
+  `scripts/build-crispasr.mjs` がビルド時に入れる。
   使うのは**会議の言語が `ja` / `en` のときだけ**で（`transcriptionEngineOf`）、`auto` は whisper に任せる。VAD は設定に関わらず
   常に掛ける（whisper の `ggml-silero-v5.1.2.bin` を共用）。区間の余白は `-vp 500` で広げ、`--require-vad` を外さない
   （Silero は声の始まりを 0.5 秒ほど遅れて拾い、既定の 30ms では語頭が削れる。VAD を読めないと黙って固定長で起こし続ける）。JSON の区間は複数の文を含むので `parseCrispAsrJson` が文に分け、
   本文と確率はトークン（byte fallback の `<0xE6>` は UTF-8 に戻す）、時刻は語から取る。確信度の下限 -1 は whisper の値を借りた暫定。
   VAD が発話 0 件だと crispasr は JSON を書かずに正常終了するので、それを空の結果として扱う。
-  **CrispASR の版を上げたら公開コーパスで前後を比べる**（作者が 1 人の派生で、版とコミットは `scripts/build-crispasr.sh` が固定する）。
+  **CrispASR の版を上げたら公開コーパスで前後を比べる**（作者が 1 人の派生で、版とコミットは `scripts/build-crispasr.mjs` が両方の OS の分を固定する）。
   廃止した Haas-ja-v1.0（ADR-049）の設定値 `haas-ja` は読み込み時に whisper と読み替え（`withRetiredTranscriptionProvider`）、
   取得済みのモデルは起動時に `PruneRetiredModels` が消す。**知らない値まで読み替えない**（ADR-035）。
 - 録音中のアシスト（ADR-050）は**設定で有効にしたときだけ**動かし、既定は無効のまま。**字幕は保存しない**（録音後の文字起こしが正本）。

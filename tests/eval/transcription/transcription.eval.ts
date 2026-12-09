@@ -12,7 +12,7 @@
  * - OMR_EVAL_UPDATE_BASELINE=1 … 今回の結果で baseline.json を書き換える
  * - OMR_EVAL_MODEL_DIR … モデルの置き場所（既定はアプリの models ディレクトリ）
  * - OMR_EVAL_WHISPER_CLI … whisper-cli のパス（既定は同梱版、無ければ PATH）
- * - OMR_EVAL_CRISPASR … crispasr のパス（既定は同梱版 resources/bin/crispasr）。
+ * - OMR_EVAL_CRISPASR … crispasr のパス（既定は同梱版 resources/bin/crispasr、Windows は resources/bin/crispasr/crispasr.exe）。
  * - OMR_EVAL_COHERE_DIR … Cohere Transcribe 2.0 の GGUF（2B と nano）を置いたディレクトリ（既定はモデルの置き場所）。
  *   crispasr かモデルが無ければ、その行は飛ばす。2B は 2.3GB を読むので、ほかのモデルを使う処理と同時に流さない。
  * - OMR_EVAL_EXTRA_DIR … 手元の録音で評価する。`<名前>.wav` と、正解の
@@ -28,6 +28,7 @@ import { expect, it } from 'vitest'
 import { findAsset } from '@domain/ModelCatalog'
 import { int16Buffer, readWav, WavFileWriter } from '@infrastructure/audio/wav'
 import { CrispAsrTranscriber } from '@infrastructure/transcription/CrispAsrTranscriber'
+import { resolveCrispAsrBinary } from '@infrastructure/transcription/resolveCrispAsrBinary'
 import { WhisperCppTranscriber, type DropReason } from '@infrastructure/transcription/WhisperCppTranscriber'
 import type { TranscriptionPort } from '@application/ports'
 import { composeScenario, SAMPLE_RATE, type Utterance } from './compose'
@@ -61,7 +62,11 @@ const vadFile = findAsset('vad-model')?.fileName ?? ''
 const bundledCli = resolve(macOS ? 'resources/bin/whisper-cli' : 'resources/bin/whisper-cli.exe')
 const whisperCli = process.env.OMR_EVAL_WHISPER_CLI ?? (existsSync(bundledCli) ? bundledCli : 'whisper-cli')
 
-const crispAsr = process.env.OMR_EVAL_CRISPASR ?? resolve('resources/bin/crispasr')
+// 同梱版の置き場所（Windows は bin/crispasr/ の中）はアプリと同じ関数で引く。無ければ下の existsSync で飛ばす。
+const crispAsr =
+  process.env.OMR_EVAL_CRISPASR ??
+  resolveCrispAsrBinary({ packaged: false, resourcesPath: '', cwd: process.cwd() }) ??
+  resolve('resources/bin/crispasr')
 
 /** Cohere の構成と、読む GGUF。crispasr とモデルが揃っているものだけ（ADR-051）。 */
 const cohereModels = (['cohere-2b', 'cohere-nano'] as const).flatMap((config) => {

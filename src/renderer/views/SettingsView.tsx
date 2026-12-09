@@ -67,7 +67,7 @@ export const SettingsView = ({
   const usesGemma = summarizationProviderOf(settings) === 'llama-cpp'
   // OS に無い機能の設定は出さない（ADR-048）。
   const features = platformFeatures(platform())
-  // Windows に持ち込まれた設定で Cohere を選んでいても、そこでは whisper で起こす（選択肢も出さない）。
+  // CrispASR を同梱しない OS に持ち込まれた設定で Cohere を選んでいても、そこでは whisper で起こす（選択肢も出さない）。
   const transcriptionCapabilities = { cohere: features.cohereTranscription }
   const provider = features.cohereTranscription ? transcriptionProviderOf(settings) : 'whisper-cpp'
   const cohereModelPath =

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  VC_RUNTIME_DLLS,
-  bundledWhisperFiles,
-  whisperBuildCommand,
-  windowsCmakeArgs
-} from '../../scripts/build-whisper.mjs'
+import { bundledWhisperFiles, whisperBuildCommand, windowsCmakeArgs } from '../../scripts/build-whisper.mjs'
 
 describe('whisperBuildCommand', () => {
   it('macOS は従来の build-whisper.sh を bash で呼ぶ（Metal と Core ML）', () => {
@@ -55,11 +50,5 @@ describe('bundledWhisperFiles', () => {
       'ggml-vulkan.dll',
       'ggml-cpu-haswell.dll'
     ])
-  })
-})
-
-describe('VC_RUNTIME_DLLS', () => {
-  it('whisper-cli と DLL が読む Visual C++ ランタイムを、アプリの横に置く分だけ持つ', () => {
-    expect([...VC_RUNTIME_DLLS].sort()).toEqual(['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'])
   })
 })

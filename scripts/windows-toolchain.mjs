@@ -1,0 +1,78 @@
+/**
+ * Windows で ggml 系の CLI（whisper-cli / crispasr）をビルドして同梱するときの道具探し（ADR-048 / ADR-051）。
+ * build-whisper.mjs と build-crispasr.mjs が共用する。
+ */
+import { spawnSync } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+/**
+ * exe と DLL が読む Visual C++ ランタイム。Windows に最初から入っているとは限らない
+ * （UCRT の api-ms-win-crt-* は Windows 10 以降に入っている）。Visual Studio の再頒布用フォルダから
+ * exe の横に置く（Microsoft が認めるアプリローカルの配置）。DLL が分かれているので、ランタイムを
+ * 静的に組み込むと DLL ごとにヒープが分かれ、モジュールをまたぐ解放で壊れうるため、静的にはしない。
+ * vcomp140.dll は ggml-cpu-*.dll が読む OpenMP のランタイムで、無いと CPU のバックエンドを読めない。
+ */
+export const VC_RUNTIME_DLLS = ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll']
+
+/**
+ * C++ のツールを入れた Visual Studio（Build Tools を含む）の場所。新しいものから順に。
+ * Community と Build Tools が並んで入っていると、cmake は片方にしか無いことがあるので、1 つに決めずに全部を返す。
+ */
+const visualStudios = () => {
+  const programFiles = process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)'
+  const vswhere = join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+  if (!existsSync(vswhere)) return []
+  const found = spawnSync(
+    vswhere,
+    [
+      '-all',
+      '-sort',
+      '-products',
+      '*',
+      '-requires',
+      'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+      '-property',
+      'installationPath'
+    ],
+    { encoding: 'utf8' }
+  )
+  return (found.stdout ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+}
+
+/** PATH の cmake、無ければ Visual Studio（Build Tools）に付いてくる cmake。 */
+export const findCmake = () => {
+  if (spawnSync('cmake', ['--version'], { stdio: 'ignore' }).status === 0) return 'cmake'
+  return visualStudios()
+    .map((install) =>
+      join(install, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe')
+    )
+    .find((cmake) => existsSync(cmake))
+}
+
+/**
+ * 再頒布用の Visual C++ ランタイム（x64）の各 DLL のパス。版のフォルダが複数あれば新しいものを使う。
+ * CRT（msvcp / vcruntime）と OpenMP（vcomp）は別のフォルダにあるので、同じ版の中から両方を集める。
+ */
+export const findVcRuntime = () => {
+  for (const install of visualStudios()) {
+    const redist = join(install, 'VC', 'Redist', 'MSVC')
+    if (!existsSync(redist)) continue
+    const versions = readdirSync(redist)
+      .filter((version) => /^[0-9]+[.]/.test(version))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    for (const version of versions) {
+      const x64 = join(redist, version, 'x64')
+      if (!existsSync(x64)) continue
+      const dirs = readdirSync(x64)
+        .filter((dir) => /^Microsoft[.]VC[0-9]+[.](CRT|OpenMP)$/.test(dir))
+        .map((dir) => join(x64, dir))
+      const paths = VC_RUNTIME_DLLS.map((dll) => dirs.map((dir) => join(dir, dll)).find((path) => existsSync(path)))
+      if (paths.every((path) => path !== undefined)) return paths
+    }
+  }
+  return undefined
+}

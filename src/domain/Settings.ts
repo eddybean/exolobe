@@ -128,7 +128,7 @@ export const DEFAULT_CLUSTERING_THRESHOLD = 0.5
  * 文字起こしに使うエンジン（ADR-051）。
  *
  * `whisper-cpp` は同梱の whisper-cli（large-v3-turbo）。`cohere-2b` / `cohere-nano` は Cohere Transcribe 2.0 と
- * その軽量版を同梱の CrispASR で動かす（macOS のみ）。Cohere は会議の言語が決まっているときだけ使うので、
+ * その軽量版を同梱の CrispASR で動かす（macOS と Windows）。Cohere は会議の言語が決まっているときだけ使うので、
  * 実際に使うエンジンは `transcriptionEngineOf` が言語も見て決める。
  */
 export type TranscriptionProvider = 'whisper-cpp' | 'cohere-2b' | 'cohere-nano'
@@ -359,7 +359,7 @@ export const transcriptionEngineOf = (
 }
 
 /**
- * 文字起こしのエンジンを動かせる環境か。Cohere は同梱の crispasr が要り、macOS にしか同梱しない（ADR-051）。
+ * 文字起こしのエンジンを動かせる環境か。Cohere は同梱の crispasr が要り、それを同梱する OS でだけ動く（ADR-051）。
  * 設定は OS をまたいで持ち込めるので、選ばれていても動かせない所では whisper に倒す。
  */
 export interface TranscriptionCapabilities {

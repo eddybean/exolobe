@@ -107,7 +107,7 @@ Releases ページから新しい .dmg を取得してアプリを入れ替え�
 | Gemma 4 E4B (QAT q4_0) | 要約 | 5.2GB |
 | pyannote segmentation / 3D-Speaker | 話者分割（任意） | 約 35MB |
 | whisper エンコーダ (Core ML) | 文字起こしの高速化（任意） | 1.2GB |
-| Cohere Transcribe 2.0 / nano (Q8_0) | 文字起こしの別のエンジン（任意、macOS） | 2.3GB / 0.5GB |
+| Cohere Transcribe 2.0 / nano (Q8_0) | 文字起こしの別のエンジン（任意） | 2.3GB / 0.5GB |
 
 ダウンロードは中断でき、次回は途中から再開します。チェックサムを検証するため、
 壊れたモデルを掴むことはありません。**モデルが無くても録音は始められます**ので、
@@ -160,7 +160,7 @@ npm run dev
 
 モデルはアプリの初期設定画面からダウンロードできるので、`npm run setup` が
 入れるのは `whisper-cli` と補助プログラムだけです（cmake があれば、Cohere の文字起こしに使う `crispasr` もビルドします）。Windows（対応中）では `npm run setup` は道具の有無を
-確かめて知らせるだけで、何も入れません。
+確かめて知らせるだけで、何も入れません（Vulkan SDK があれば `whisper-cli` と `crispasr` はビルドします）。
 
 ## 音声キャプチャの方式
 

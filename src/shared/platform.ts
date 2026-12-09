@@ -16,11 +16,12 @@ export interface PlatformFeatures {
   readonly calendar: boolean
   /** 録音中のアシスト（ADR-050）。認識に macOS の SpeechAnalyzer を使う。 */
   readonly liveAssist: boolean
-  /** 文字起こしに Cohere Transcribe を選べるか（ADR-051）。動かす CrispASR を今は macOS にだけ同梱する。 */
+  /** 文字起こしに Cohere Transcribe を選べるか（ADR-051）。動かす CrispASR を同梱する OS だけ。 */
   readonly cohereTranscription: boolean
 }
 
 export const platformFeatures = (platform: AppPlatform): PlatformFeatures => {
   const mac = platform === 'macos'
-  return { appleIntelligence: mac, heAac: mac, calendar: mac, liveAssist: mac, cohereTranscription: mac }
+  // CrispASR は macOS（Metal）と Windows（Vulkan / CPU）の両方に同梱する。
+  return { appleIntelligence: mac, heAac: mac, calendar: mac, liveAssist: mac, cohereTranscription: true }
 }

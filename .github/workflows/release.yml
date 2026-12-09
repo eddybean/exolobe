@@ -115,7 +115,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: resources/bin/crispasr
-          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.sh', 'scripts/min-macos.sh') }}
+          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.mjs', 'scripts/build-crispasr.sh', 'scripts/min-macos.sh') }}
 
       - name: crispasr をビルド
         if: steps.crispasr-cache.outputs.cache-hit != 'true'
@@ -255,10 +255,18 @@ jobs:
             resources/bin/ggml*.dll
             resources/bin/msvcp140.dll
             resources/bin/vcruntime140*.dll
-          key: whisper-${{ runner.os }}-${{ runner.arch }}-${{ env.WHISPER_VERSION }}-${{ hashFiles('scripts/build-whisper.mjs') }}
+            resources/bin/vcomp140.dll
+          key: whisper-${{ runner.os }}-${{ runner.arch }}-${{ env.WHISPER_VERSION }}-${{ hashFiles('scripts/build-whisper.mjs', 'scripts/windows-toolchain.mjs') }}
+
+      - name: crispasr のキャッシュを復元
+        id: crispasr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: resources/bin/crispasr
+          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.mjs', 'scripts/windows-toolchain.mjs') }}
 
       - name: Vulkan SDK を入れる
-        if: steps.whisper-cache.outputs.cache-hit != 'true'
+        if: steps.whisper-cache.outputs.cache-hit != 'true' || steps.crispasr-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'vulkansdk.exe'
@@ -270,6 +278,10 @@ jobs:
       - name: whisper-cli をビルド
         if: steps.whisper-cache.outputs.cache-hit != 'true'
         run: npm run build:whisper
+
+      - name: crispasr をビルド
+        if: steps.crispasr-cache.outputs.cache-hit != 'true'
+        run: npm run build:crispasr
 
       - name: アプリをビルド
         run: npx electron-vite build
@@ -285,7 +297,8 @@ jobs:
         run: |
           set -euo pipefail
           BIN=release/win-unpacked/resources/bin
-          for file in whisper-cli.exe whisper.dll ggml-vulkan.dll vcruntime140.dll syscapture.exe audioconv.exe micwatch.exe; do
+          for file in whisper-cli.exe whisper.dll ggml-vulkan.dll vcruntime140.dll vcomp140.dll syscapture.exe audioconv.exe micwatch.exe \
+            crispasr/crispasr.exe crispasr/crispasr.dll crispasr/ggml-vulkan.dll crispasr/vcruntime140.dll crispasr/vcomp140.dll; do
             test -f "$BIN/$file" || { echo "::error::$file が同梱されていません"; exit 1; }
           done
           # app.asar は out と package.json だけで数 MB。files の指定が崩れるとリポジトリが丸ごと入って数百 MB になる。

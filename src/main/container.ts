@@ -84,6 +84,7 @@ import { GitHubReleaseFeed } from '@infrastructure/update/GitHubReleaseFeed'
 import { appLocale } from './i18n'
 import { NodeSystemResourceProbe } from '@infrastructure/system/NodeSystemResourceProbe'
 import { JsonSettingsRepository, SettingsStorageLocator } from '@infrastructure/settings/JsonSettingsRepository'
+import { platformFeatures, toAppPlatform } from '@shared/platform'
 
 /**
  * 依存を結線する唯一の場所。
@@ -257,10 +258,10 @@ export const createContainer = (): Container => {
   // モデルは再取得できるキャッシュなので、録音の保存先とは分けて置く。
   const models = new FileModelStore(join(userData, 'models'))
   // Core ML は macOS にしか無い。Windows では Core ML のエンコーダを一覧にも出さない（ADR-048）。
-  // CrispASR（Cohere Transcribe）も今は macOS にだけ同梱する（ADR-051）。
+  // Cohere のモデルは CrispASR を同梱する OS でだけ出す。設定画面の選択肢と同じ条件（ADR-051）。
   const modelPackages = modelPackagesFor({
     coreMl: process.platform === 'darwin',
-    crispAsr: process.platform === 'darwin'
+    crispAsr: platformFeatures(toAppPlatform(process.platform)).cohereTranscription
   })
   // 意味検索の索引も再生成できるキャッシュ。書き込みは検索ワーカーが行い、
   // main は容量の確認と一括削除にだけ使う。
