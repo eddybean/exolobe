@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# 配布用に crispasr（CrispASR の CLI）をビルドして resources/bin へ配置する（ADR-051）。
+# 配布用に macOS の crispasr（CrispASR の CLI）をビルドして resources/bin へ配置する（ADR-051）。
+# npm run build:crispasr（scripts/build-crispasr.mjs）から呼ぶ。Windows のビルドはそちらにある。
 #
 # Cohere Transcribe 2.0 の GGUF を Metal で動かすのに使う。CrispASR は whisper.cpp の派生で、
 # macOS 向けの CLI バイナリを配布していないので、whisper-cli と同じくパッケージ作成時にビルドして同梱する。
-# 無くてもアプリは動き、文字起こしのエンジンに Cohere を選べないだけになる。
+# 無くてもアプリは動き、文字起こしのエンジンに Cohere を選んだときの文字起こしだけが crispasrNotFound で止まる。
 set -euo pipefail
 
 # タグは付け替えられうるので、取得したものがこのコミットであることを確かめる（第三者の派生を同梱するため）。
-CRISPASR_VERSION="${CRISPASR_VERSION:-v0.8.57}"
-CRISPASR_COMMIT="${CRISPASR_COMMIT:-328e046a018610c4ac0354b1cc0d6fe2a9694f8e}"
+# 版とコミットは build-crispasr.mjs が macOS と Windows の両方のために 1 か所で固定し、ここへ渡す。
+CRISPASR_VERSION="${CRISPASR_VERSION:?npm run build:crispasr から呼んでください（版は build-crispasr.mjs が渡す）}"
+CRISPASR_COMMIT="${CRISPASR_COMMIT:?npm run build:crispasr から呼んでください（コミットは build-crispasr.mjs が渡す）}"
 BUILD_DIR="${TMPDIR:-/tmp}/omr-crispasr-build"
 OUT_DIR="$(cd "$(dirname "$0")/.." && pwd)/resources/bin"
 
 if [ "$(uname)" != "Darwin" ]; then
-  echo "[build-crispasr] macOS 以外では作りません（Cohere の文字起こしは macOS だけ、ADR-051）。"
+  echo "[build-crispasr] macOS 以外では作りません（Windows は build-crispasr.mjs が作る、ADR-051）。"
   exit 0
 fi
 

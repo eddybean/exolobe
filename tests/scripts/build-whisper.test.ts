@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  VC_RUNTIME_DLLS,
-  bundledWhisperFiles,
-  whisperBuildCommand,
-  windowsCmakeArgs
-} from '../../scripts/build-whisper.mjs'
+import { bundledWhisperFiles, whisperBuildCommand, windowsCmakeArgs } from '../../scripts/build-whisper.mjs'
 
 describe('whisperBuildCommand', () => {
   it('macOS は従来の build-whisper.sh を bash で呼ぶ（Metal と Core ML）', () => {
@@ -17,7 +12,7 @@ describe('whisperBuildCommand', () => {
 })
 
 describe('windowsCmakeArgs', () => {
-  const args = windowsCmakeArgs('C:/src', 'C:/src/build')
+  const args = windowsCmakeArgs('C:/src', 'C:/src/build', 'C:/VS/BuildTools')
 
   it('Vulkan を有効にする（CUDA は同梱しない、ADR-048）', () => {
     expect(args).toContain('-DGGML_VULKAN=ON')
@@ -26,6 +21,10 @@ describe('windowsCmakeArgs', () => {
 
   it('バックエンドを DLL に分け、Vulkan が読めない機体でも CPU で動かす', () => {
     expect(args).toEqual(expect.arrayContaining(['-DGGML_BACKEND_DL=ON', '-DBUILD_SHARED_LIBS=ON']))
+  })
+
+  it('同梱するランタイムを取った Visual Studio のコンパイラでビルドする（ランタイムがコンパイラより古いと落ちる）', () => {
+    expect(args).toContain('-DCMAKE_GENERATOR_INSTANCE=C:/VS/BuildTools')
   })
 
   it('CPU は命令セットごとの DLL を作り、実行する機体で選ばせる（ビルドした機体に合わせない）', () => {
@@ -55,11 +54,5 @@ describe('bundledWhisperFiles', () => {
       'ggml-vulkan.dll',
       'ggml-cpu-haswell.dll'
     ])
-  })
-})
-
-describe('VC_RUNTIME_DLLS', () => {
-  it('whisper-cli と DLL が読む Visual C++ ランタイムを、アプリの横に置く分だけ持つ', () => {
-    expect([...VC_RUNTIME_DLLS].sort()).toEqual(['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'])
   })
 })

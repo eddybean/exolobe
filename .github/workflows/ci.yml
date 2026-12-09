@@ -135,14 +135,14 @@ jobs:
 
       # 最低対応 OS を上げずにキャッシュへ載ったものが Release まで残らないよう、ここで止める。
       # crispasr（ADR-051）も whisper-cli と同じく、ビルドに時間がかかるので main で作って Release に引かせる。
-      # 版とコミットは build-crispasr.sh が持つので、キーはスクリプトのハッシュで変わる。
+      # 版とコミットは build-crispasr.mjs が持つので、キーはスクリプトのハッシュで変わる。
       - name: crispasr のキャッシュを復元（Release 用）
         if: github.event_name == 'push'
         id: crispasr-cache
         uses: actions/cache@v4
         with:
           path: resources/bin/crispasr
-          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.sh', 'scripts/min-macos.sh') }}
+          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.mjs', 'scripts/build-crispasr.sh', 'scripts/min-macos.sh') }}
 
       - name: crispasr をビルド（Release 用）
         if: github.event_name == 'push' && steps.crispasr-cache.outputs.cache-hit != 'true'
@@ -228,11 +228,21 @@ jobs:
             resources/bin/ggml*.dll
             resources/bin/msvcp140.dll
             resources/bin/vcruntime140*.dll
-          key: whisper-${{ runner.os }}-${{ runner.arch }}-${{ env.WHISPER_VERSION }}-${{ hashFiles('scripts/build-whisper.mjs') }}
+            resources/bin/vcomp140.dll
+          key: whisper-${{ runner.os }}-${{ runner.arch }}-${{ env.WHISPER_VERSION }}-${{ hashFiles('scripts/build-whisper.mjs', 'scripts/windows-toolchain.mjs') }}
+
+      # crispasr（ADR-051）も Vulkan と CPU で作り、ggml の DLL が whisper-cli のものと同名なので bin/crispasr に分けて置く。
+      - name: crispasr のキャッシュを復元（Release 用）
+        if: github.event_name == 'push'
+        id: crispasr-cache
+        uses: actions/cache@v4
+        with:
+          path: resources/bin/crispasr
+          key: crispasr-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-crispasr.mjs', 'scripts/windows-toolchain.mjs') }}
 
       # Vulkan のシェーダを組み込むのに要る（ビルドのときだけ。利用者の機体には GPU ドライバの vulkan-1.dll があればよい）。
       - name: Vulkan SDK を入れる（Release 用）
-        if: github.event_name == 'push' && steps.whisper-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && (steps.whisper-cache.outputs.cache-hit != 'true' || steps.crispasr-cache.outputs.cache-hit != 'true')
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'vulkansdk.exe'
@@ -244,3 +254,7 @@ jobs:
       - name: whisper-cli をビルド（Release 用）
         if: github.event_name == 'push' && steps.whisper-cache.outputs.cache-hit != 'true'
         run: npm run build:whisper
+
+      - name: crispasr をビルド（Release 用）
+        if: github.event_name == 'push' && steps.crispasr-cache.outputs.cache-hit != 'true'
+        run: npm run build:crispasr

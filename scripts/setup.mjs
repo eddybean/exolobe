@@ -4,7 +4,7 @@
  * macOS は従来どおり setup.sh（Homebrew と sw_vers が前提）に任せる。Windows には Homebrew も
  * bash も前提にできないので、ここで道具の有無を確かめて、足りないものを知らせるだけにする。
  * 何かが欠けてもアプリはその機能だけを無効にして起動するので、準備は止めない（ADR-048）。
- * 補助プログラム（Rust）は cargo があれば、whisper-cli は Vulkan SDK があればここでビルドする
+ * 補助プログラム（Rust）は cargo があれば、whisper-cli と crispasr は Vulkan SDK があればここでビルドする
  * （macOS の setup.sh が Homebrew で whisper-cli を入れるのに当たる）。
  */
 import { spawnSync } from 'node:child_process'
@@ -59,7 +59,7 @@ export const windowsSetupReport = ({ env, onPath, whisperBuilt }) => {
           level: 'warn',
           subject: 'Vulkan SDK',
           message:
-            'Vulkan SDK が見つかりません。whisper-cli をビルドできません。' +
+            'Vulkan SDK が見つかりません。whisper-cli と crispasr（Cohere の文字起こし）をビルドできません。' +
             'winget install --id KhronosGroup.VulkanSDK で入れ、端末を開き直してください。'
         }
   )
@@ -88,9 +88,11 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
       spawnSync(process.execPath, ['scripts/build-rust-helper.mjs', helper], { stdio: 'inherit' })
     }
   }
-  // whisper-cli は Vulkan SDK があれば作る。既にあれば build-whisper.mjs が何もせずに終わる。
+  // whisper-cli と crispasr は Vulkan SDK があれば作る。既にあればそれぞれ何もせずに終わる。
+  // crispasr は無くても Cohere を選んだときの文字起こしが止まるだけなので、macOS の setup.sh と同じく任意の扱い。
   if (process.env.VULKAN_SDK !== undefined) {
     spawnSync(process.execPath, ['scripts/build-whisper.mjs'], { stdio: 'inherit' })
+    spawnSync(process.execPath, ['scripts/build-crispasr.mjs'], { stdio: 'inherit' })
   }
   console.log()
   console.log("[setup] 完了しました。'npm run dev' でアプリを起動できます。")
