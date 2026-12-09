@@ -10,11 +10,15 @@ export interface CrispAsrBuildCommand {
 /** 外部のスクリプトに任せる OS ではそのコマンド。ここでビルドする OS（Windows）では undefined。 */
 export declare const crispAsrBuildCommand: (platform: NodeJS.Platform) => CrispAsrBuildCommand | undefined
 
-/** Windows の cmake の構成の引数。manifestPath は crispasr.exe に埋め込むマニフェスト。 */
+/**
+ * Windows の cmake の構成の引数。manifestPath は crispasr.exe に埋め込むマニフェスト、
+ * generatorInstance は同梱するランタイムを取った Visual Studio の場所。
+ */
 export declare const windowsCrispAsrCmakeArgs: (
   sourceDir: string,
   buildDir: string,
-  manifestPath: string
+  manifestPath: string,
+  generatorInstance: string
 ) => readonly string[]
 
 /** プロセスの ANSI コードページを UTF-8 にするマニフェスト。 */

@@ -12,7 +12,7 @@ describe('whisperBuildCommand', () => {
 })
 
 describe('windowsCmakeArgs', () => {
-  const args = windowsCmakeArgs('C:/src', 'C:/src/build')
+  const args = windowsCmakeArgs('C:/src', 'C:/src/build', 'C:/VS/BuildTools')
 
   it('Vulkan を有効にする（CUDA は同梱しない、ADR-048）', () => {
     expect(args).toContain('-DGGML_VULKAN=ON')
@@ -21,6 +21,10 @@ describe('windowsCmakeArgs', () => {
 
   it('バックエンドを DLL に分け、Vulkan が読めない機体でも CPU で動かす', () => {
     expect(args).toEqual(expect.arrayContaining(['-DGGML_BACKEND_DL=ON', '-DBUILD_SHARED_LIBS=ON']))
+  })
+
+  it('同梱するランタイムを取った Visual Studio のコンパイラでビルドする（ランタイムがコンパイラより古いと落ちる）', () => {
+    expect(args).toContain('-DCMAKE_GENERATOR_INSTANCE=C:/VS/BuildTools')
   })
 
   it('CPU は命令セットごとの DLL を作り、実行する機体で選ばせる（ビルドした機体に合わせない）', () => {

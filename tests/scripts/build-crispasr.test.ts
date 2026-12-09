@@ -24,7 +24,7 @@ describe('crispAsrBuildCommand', () => {
 })
 
 describe('windowsCrispAsrCmakeArgs', () => {
-  const args = windowsCrispAsrCmakeArgs('C:/src', 'C:/src/b', 'C:/src/utf8.manifest')
+  const args = windowsCrispAsrCmakeArgs('C:/src', 'C:/src/b', 'C:/src/utf8.manifest', 'C:/VS/BuildTools')
 
   it('Vulkan を有効にし、CUDA は使わない（whisper-cli と同じ、ADR-048）', () => {
     expect(args).toContain('-DGGML_VULKAN=ON')
@@ -36,6 +36,10 @@ describe('windowsCrispAsrCmakeArgs', () => {
       expect.arrayContaining(['-DGGML_BACKEND_DL=ON', '-DBUILD_SHARED_LIBS=ON', '-DGGML_CPU_ALL_VARIANTS=ON'])
     )
     expect(args).toContain('-DGGML_NATIVE=OFF')
+  })
+
+  it('同梱するランタイムを取った Visual Studio のコンパイラでビルドする（ランタイムがコンパイラより古いと落ちる）', () => {
+    expect(args).toContain('-DCMAKE_GENERATOR_INSTANCE=C:/VS/BuildTools')
   })
 
   it('UTF-8 のコードページのマニフェストを exe に埋め込む（日本語のパスを開けるように）', () => {

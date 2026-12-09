@@ -29,13 +29,15 @@ export const crispAsrBuildCommand = (platform) =>
     ? { command: 'bash', args: ['scripts/build-crispasr.sh'], env: { CRISPASR_VERSION, CRISPASR_COMMIT } }
     : undefined
 
-export const windowsCrispAsrCmakeArgs = (sourceDir, buildDir, manifestPath) => [
+export const windowsCrispAsrCmakeArgs = (sourceDir, buildDir, manifestPath, generatorInstance) => [
   '-S',
   sourceDir,
   '-B',
   buildDir,
   '-A',
   'x64',
+  // 同梱するランタイムを取ったインストールのコンパイラを使う（ランタイムがコンパイラより古いと落ちる）。
+  `-DCMAKE_GENERATOR_INSTANCE=${generatorInstance}`,
   '-DCMAKE_BUILD_TYPE=Release',
   '-DGGML_VULKAN=ON',
   '-DGGML_BACKEND_DL=ON',
@@ -153,7 +155,7 @@ const buildWindows = () => {
   writeFileSync(manifest, UTF8_CODE_PAGE_MANIFEST)
 
   console.log('[build-crispasr] Vulkan / CPU（バックエンドは DLL）でビルドしています...')
-  run(cmake, windowsCrispAsrCmakeArgs(sourceDir, buildDir, manifest))
+  run(cmake, windowsCrispAsrCmakeArgs(sourceDir, buildDir, manifest, vcRuntime.instance))
   run(cmake, ['--build', buildDir, '--config', 'Release', '--target', 'crispasr-cli', '--parallel'])
 
   const built = join(buildDir, 'bin', 'Release')
@@ -161,7 +163,7 @@ const buildWindows = () => {
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
   for (const file of bundledCrispAsrFiles(readdirSync(built))) copyFileSync(join(built, file), join(outDir, file))
-  for (const dll of vcRuntime) copyFileSync(dll, join(outDir, basename(dll)))
+  for (const dll of vcRuntime.dlls) copyFileSync(dll, join(outDir, basename(dll)))
   rmSync(sourceDir, { recursive: true, force: true })
 
   console.log(`[build-crispasr] 完了: ${join(outDir, 'crispasr.exe')}`)

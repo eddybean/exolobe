@@ -53,7 +53,8 @@ bash "$(dirname "$0")/build-livetranscribe.sh"
 # Cohere Transcribe での文字起こしに使う crispasr（ADR-051）。ビルドに cmake が要り数分かかるので、
 # cmake が無ければ飛ばす。無ければ文字起こしのエンジンに Cohere を選べないだけ。
 if command -v cmake >/dev/null 2>&1; then
-  bash "$(dirname "$0")/build-crispasr.sh"
+  # 版とコミットは build-crispasr.mjs が持って .sh に渡すので、.sh を直接呼ばない。
+  node "$(dirname "$0")/build-crispasr.mjs"
 else
   echo "[setup] cmake が無いので crispasr を作りません（Cohere の文字起こしを試すなら 'brew install cmake' の後に 'npm run build:crispasr'）。"
 fi

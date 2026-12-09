@@ -20,13 +20,15 @@ import { VC_RUNTIME_DLLS, findCmake, findVcRuntime } from './windows-toolchain.m
 export const whisperBuildCommand = (platform) =>
   platform === 'darwin' ? { command: 'bash', args: ['scripts/build-whisper.sh'] } : undefined
 
-export const windowsCmakeArgs = (sourceDir, buildDir) => [
+export const windowsCmakeArgs = (sourceDir, buildDir, generatorInstance) => [
   '-S',
   sourceDir,
   '-B',
   buildDir,
   '-A',
   'x64',
+  // 同梱するランタイムを取ったインストールのコンパイラを使う（ランタイムがコンパイラより古いと落ちる）。
+  `-DCMAKE_GENERATOR_INSTANCE=${generatorInstance}`,
   '-DCMAKE_BUILD_TYPE=Release',
   '-DGGML_VULKAN=ON',
   '-DGGML_BACKEND_DL=ON',
@@ -90,14 +92,14 @@ const buildWindows = () => {
   run('git', ['clone', '--depth', '1', '--branch', version, 'https://github.com/ggml-org/whisper.cpp', buildDir])
 
   console.log('[build-whisper] Vulkan / CPU（バックエンドは DLL）でビルドしています...')
-  run(cmake, windowsCmakeArgs(buildDir, join(buildDir, 'build')))
+  run(cmake, windowsCmakeArgs(buildDir, join(buildDir, 'build'), vcRuntime.instance))
   run(cmake, ['--build', join(buildDir, 'build'), '--config', 'Release', '--parallel'])
 
   const built = join(buildDir, 'build', 'bin', 'Release')
   mkdirSync(outDir, { recursive: true })
   for (const file of readdirSync(outDir).filter(isWhisperArtifact)) rmSync(join(outDir, file))
   for (const file of bundledWhisperFiles(readdirSync(built))) copyFileSync(join(built, file), join(outDir, file))
-  for (const dll of vcRuntime) copyFileSync(dll, join(outDir, basename(dll)))
+  for (const dll of vcRuntime.dlls) copyFileSync(dll, join(outDir, basename(dll)))
   rmSync(buildDir, { recursive: true, force: true })
 
   console.log(`[build-whisper] 完了: ${join(outDir, 'whisper-cli.exe')}`)

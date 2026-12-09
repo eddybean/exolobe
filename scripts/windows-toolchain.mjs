@@ -3,7 +3,7 @@
  * build-whisper.mjs と build-crispasr.mjs が共用する。
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -54,25 +54,25 @@ export const findCmake = () => {
 }
 
 /**
- * 再頒布用の Visual C++ ランタイム（x64）の各 DLL のパス。版のフォルダが複数あれば新しいものを使う。
- * CRT（msvcp / vcruntime）と OpenMP（vcomp）は別のフォルダにあるので、同じ版の中から両方を集める。
+ * 再頒布用の Visual C++ ランタイム（x64）の各 DLL のパスと、それを取った Visual Studio の場所。
+ *
+ * ランタイムはビルドに使うコンパイラ以上の版でなければならない（新しいツールセットで作った exe は、古い
+ * msvcp140.dll では std::mutex などで起動直後に落ちる）。そこで 1 つのインストールの中で、既定のツールセットと
+ * 組の再頒布ランタイム（Microsoft.VCRedistVersion.default.txt が指す版）を取り、呼び出し側は cmake の
+ * CMAKE_GENERATOR_INSTANCE で同じインストールのコンパイラを使う。CRT（msvcp / vcruntime）と OpenMP（vcomp）は
+ * 別のフォルダにあるので、同じ版の中から両方を集める。
  */
 export const findVcRuntime = () => {
   for (const install of visualStudios()) {
-    const redist = join(install, 'VC', 'Redist', 'MSVC')
-    if (!existsSync(redist)) continue
-    const versions = readdirSync(redist)
-      .filter((version) => /^[0-9]+[.]/.test(version))
-      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    for (const version of versions) {
-      const x64 = join(redist, version, 'x64')
-      if (!existsSync(x64)) continue
-      const dirs = readdirSync(x64)
-        .filter((dir) => /^Microsoft[.]VC[0-9]+[.](CRT|OpenMP)$/.test(dir))
-        .map((dir) => join(x64, dir))
-      const paths = VC_RUNTIME_DLLS.map((dll) => dirs.map((dir) => join(dir, dll)).find((path) => existsSync(path)))
-      if (paths.every((path) => path !== undefined)) return paths
-    }
+    const versionFile = join(install, 'VC', 'Auxiliary', 'Build', 'Microsoft.VCRedistVersion.default.txt')
+    if (!existsSync(versionFile)) continue
+    const x64 = join(install, 'VC', 'Redist', 'MSVC', readFileSync(versionFile, 'utf8').trim(), 'x64')
+    if (!existsSync(x64)) continue
+    const dirs = readdirSync(x64)
+      .filter((dir) => /^Microsoft[.]VC[0-9]+[.](CRT|OpenMP)$/.test(dir))
+      .map((dir) => join(x64, dir))
+    const dlls = VC_RUNTIME_DLLS.map((dll) => dirs.map((dir) => join(dir, dll)).find((path) => existsSync(path)))
+    if (dlls.every((path) => path !== undefined)) return { instance: install, dlls }
   }
   return undefined
 }
