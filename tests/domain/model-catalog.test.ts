@@ -24,6 +24,14 @@ describe('MANAGED_ASSETS', () => {
     const missing = MANAGED_ASSETS.filter((asset) => asset.sha256 === undefined).map((asset) => asset.id)
     expect(missing).toEqual([])
   })
+
+  it('話者の埋め込みモデルは GitHub のリリースではなく Hugging Face のコミットから取る', () => {
+    // sherpa-onnx の speaker-recongition-models は 2026-11-19 に同名のまま中身が差し替わり、
+    // チェックサムが合わずに新規のダウンロードが必ず「壊れています」で失敗した。
+    expect(findAsset('diarization-embedding')?.url).toMatch(
+      /^https:\/\/huggingface\.co\/csukuangfj\/speaker-embedding-models\/resolve\/[0-9a-f]{40}\//
+    )
+  })
 })
 
 describe('Cohere Transcribe 2.0 のパッケージ（ADR-051）', () => {
