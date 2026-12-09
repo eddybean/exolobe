@@ -4849,7 +4849,7 @@
         <ul>
           <li>
             <strong>CrispASR の CLI（<code>crispasr</code>）を whisper-cli と同じく同梱し、1 トラックに 1 回起動して JSON を読む。</strong>
-            版はタグとコミットで固定し（<code>scripts/build-crispasr.sh</code>）、Metal のシェーダを埋め込んだ単体のバイナリにする。
+            版はタグとコミットで固定し（<code>scripts/build-crispasr.mjs</code>。macOS のビルドは <code>build-crispasr.sh</code> に渡す）、Metal のシェーダを埋め込んだ単体のバイナリにする。
             whisper-cli と同じく、ネイティブのクラッシュも巨大なメモリも子プロセスに閉じる。
           </li>
           <li>
