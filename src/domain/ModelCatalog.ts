@@ -118,7 +118,9 @@ export const MANAGED_ASSETS: readonly ManagedAsset[] = [
   },
   {
     id: 'diarization-embedding',
-    url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+    // sherpa-onnx の GitHub リリース（speaker-recongition-models）は 2026-11-19 に同名で中身が差し替わった。
+    // 評価した版を取り続けるため、作者が同じものを置いている Hugging Face のコミットで固定する。
+    url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
     fileName: '3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
     bytes: 28_281_164,
     sha256: 'aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2',
